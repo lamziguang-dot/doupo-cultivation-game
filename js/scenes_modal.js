@@ -177,7 +177,8 @@ window.DOUPO_MODALS = (() => {
       if (onContinue) onContinue();
     };
     if (window.DOUPO_VOICE) {
-      window.DOUPO_VOICE.speakText('narrator', `${heading}。${recapText} ${nextText}`);
+      const transClipKey = mode === 'prologue' ? 'prologue_nar' : `ch_trans_${chapterIdx}`;
+      window.DOUPO_VOICE.speakText('narrator', `${heading}。${recapText} ${nextText}`, transClipKey);
     }
 
     const cv = document.getElementById('transFxCanvas');
