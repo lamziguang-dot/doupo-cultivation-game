@@ -128,6 +128,10 @@ window.DOUPO_ENGINE = (() => {
       daily: { date: '', progress: {}, claimed: {}, chestsClaimed: [] },
       tower: { bestFloor: 0, sweepDate: '' },
       achievementsClaimed: [],
+      feverCharge: 0,
+      feverUntil: 0,
+      nemesisKills: 0,
+      defeatedNemesisIds: [],
 
       // 4. Factions & Companions
       factions: { xiao: 35, mitel: 10, yunlan: 0, jianan: 0, danta: 0, gu: 15 },
@@ -310,6 +314,10 @@ window.DOUPO_ENGINE = (() => {
     if (!Array.isArray(s.daily.chestsClaimed)) s.daily.chestsClaimed = [];
     if (!s.tower || typeof s.tower !== 'object') s.tower = { bestFloor: 0, sweepDate: '' };
     if (!Array.isArray(s.achievementsClaimed)) s.achievementsClaimed = [];
+    if (typeof s.feverCharge !== 'number') s.feverCharge = 0;
+    if (typeof s.feverUntil !== 'number') s.feverUntil = 0;
+    if (typeof s.nemesisKills !== 'number') s.nemesisKills = 0;
+    if (!Array.isArray(s.defeatedNemesisIds)) s.defeatedNemesisIds = [];
     return s;
   }
 
@@ -347,6 +355,8 @@ window.DOUPO_ENGINE = (() => {
     if (s.energyTide && s.energyTide.active && Date.now() < s.energyTide.endsAt) mult *= 1.5;
     // Yao Lao daily mentor boost (60s ×2)
     if (s.yaolaoBoostUntil && Date.now() < s.yaolaoBoostUntil) mult *= 2.0;
+    // 焚訣連擊狂熱暴走 (15s ×3)
+    if (s.feverUntil && Date.now() < s.feverUntil) mult *= 3.0;
     if (s.mindDemon >= 50) mult *= 0.72;
     return Math.round(base * mult);
   }
@@ -436,9 +446,27 @@ window.DOUPO_ENGINE = (() => {
   // Core Player Actions
   // ==========================================================
   function cultivateManual() {
+    const now = Date.now();
+    const inFever = Boolean(state.feverUntil && now < state.feverUntil);
     const gain = getCultivateRate(state);
     state.qi += gain;
     bumpDailyTask('d_cult', 1);
+
+    if (inFever) {
+      // Bonus gold & occasional herb drop during 15s Fever Mode!
+      state.gold += 35 + state.realm * 25;
+      if (Math.random() < 0.25) state.herbs += 1;
+    } else {
+      state.feverCharge = (state.feverCharge || 0) + 1;
+      if (state.feverCharge >= 10) {
+        state.feverCharge = 0;
+        state.feverUntil = now + 15000;
+        state.gold += 120 + state.realm * 80;
+        if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_tian');
+        addLog(state, '🔥【焚訣連擊狂熱】引爆！15 秒內修煉速度 ×3，聚氣額外爆金幣與靈藥！');
+      }
+    }
+
     if (Math.random() < 0.08) state.mindDemon = Math.min(100, state.mindDemon + 1);
     advanceTime(0.25);
     notify();
@@ -2419,6 +2447,119 @@ window.DOUPO_ENGINE = (() => {
     return { ok: true, firstClear, allCleared, msg };
   }
 
+  function getCurrentNemesis(s = state) {
+    if (!s || !Array.isArray(s.bots) || !s.bots.length) return null;
+    const myPwr = calcPower(s);
+    const defeated = new Set(s.defeatedNemesisIds || []);
+    const candidates = s.bots
+      .filter(b => !defeated.has(b.id))
+      .sort((a, b) => a.power - b.power);
+    if (!candidates.length) return null;
+    // Prefer a rival slightly above player's power (+5% ~ +45%) for exciting underdog kills!
+    const targetMin = myPwr * 1.05;
+    let pick = candidates.find(b => b.power >= targetMin);
+    if (!pick) pick = candidates[candidates.length - 1];
+    const diffPct = Math.round(((pick.power - myPwr) / Math.max(1, myPwr)) * 100);
+    return {
+      bot: pick,
+      myPwr,
+      diffPct,
+      rewardXianyu: 80 + (s.nemesisKills || 0) * 15,
+      rewardGold: 1200 + s.realm * 650 + (s.nemesisKills || 0) * 350
+    };
+  }
+
+  function resolveNemesisWin(botId) {
+    const nem = getCurrentNemesis(state);
+    const bot = (state.bots || []).find(b => b.id === botId) || (nem && nem.bot);
+    if (!bot) return { ok: false, msg: '找不到該宿敵。' };
+    if (!Array.isArray(state.defeatedNemesisIds)) state.defeatedNemesisIds = [];
+    if (!state.defeatedNemesisIds.includes(bot.id)) state.defeatedNemesisIds.push(bot.id);
+    const xy = 80 + (state.nemesisKills || 0) * 15;
+    const gd = 1200 + state.realm * 650 + (state.nemesisKills || 0) * 350;
+    state.nemesisKills = (state.nemesisKills || 0) + 1;
+    state.xianyu += xy;
+    state.gold += gd;
+    state.fame += 30;
+    bumpDailyTask('d_battle', 1);
+    const msg = `⚔️ 越級斬殺宿敵【${bot.name}】（第 ${state.nemesisKills} 斬）！奪得 💎仙玉 +${xy}・💰金幣 +${gd.toLocaleString()}・名望 +30！`;
+    pushSystemChat(state, `【宿敵易主】「${state.playerName}」當眾斬殺宿敵【${bot.name}】，威震全服！`);
+    addLog(state, msg);
+    addJournal(msg, state);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_tian');
+    saveToSlot(AUTO_SLOT, '斬殺宿敵存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function getYaoLaoClaimableCount(s = state) {
+    if (!s) return 0;
+    const b = getRetentionBadges(s);
+    const rp = (s.worldChat || []).filter(m => m.type === 'redpacket' && !m.claimed).length;
+    const vipReady = (s.lastDailyVipDay || 0) < s.day ? 1 : 0;
+    return (b.signin ? 1 : 0) + b.daily + (b.tower ? 1 : 0) + b.ach + rp + vipReady;
+  }
+
+  function claimAllByYaoLao() {
+    ensureDailyReset(state);
+    const R = window.DOUPO_RETENTION;
+    const done = [];
+    if (canClaimSignin(state)) {
+      const r = claimSignin();
+      if (r.ok) done.push('七日簽到');
+    }
+    if ((state.lastDailyVipDay || 0) < state.day) {
+      const r = claimDailyVip();
+      if (r.ok) done.push('VIP每日俸祿');
+    }
+    if (R) {
+      let tCnt = 0;
+      R.DAILY_TASKS.forEach(t => {
+        if (!state.daily.claimed[t.id] && (state.daily.progress[t.id] || 0) >= t.target) {
+          if (claimDailyTask(t.id).ok) tCnt++;
+        }
+      });
+      if (tCnt) done.push(`${tCnt}項懸賞`);
+
+      const pts = getDailyActivityPts(state);
+      let cCnt = 0;
+      R.DAILY_CHESTS.forEach(c => {
+        if (!state.daily.chestsClaimed.includes(c.pts) && pts >= c.pts) {
+          if (claimDailyChest(c.pts).ok) cCnt++;
+        }
+      });
+      if (cCnt) done.push(`${cCnt}個活躍寶箱`);
+
+      let aCnt = 0;
+      R.ACHIEVEMENTS.forEach(a => {
+        if (!state.achievementsClaimed.includes(a.id) && a.check(state)) {
+          if (claimAchievement(a.id).ok) aCnt++;
+        }
+      });
+      if (aCnt) done.push(`${aCnt}項成就`);
+    }
+    if ((state.tower.bestFloor || 0) >= 1 && state.tower.sweepDate !== getTodayKey()) {
+      if (sweepTower().ok) done.push('煉氣塔掃蕩');
+    }
+    let rpCnt = 0;
+    (state.worldChat || []).forEach(m => {
+      if (m.type === 'redpacket' && !m.claimed) {
+        if (claimWorldRedPacket(m.id).ok) rpCnt++;
+      }
+    });
+    if (rpCnt) done.push(`${rpCnt}個全服紅包`);
+
+    if (!done.length) {
+      return { ok: false, msg: '👴 藥老：目前沒有待領取的雜項獎勵，專心修煉或斬殺宿敵吧！' };
+    }
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_tian');
+    const msg = `👴 藥老一鍵代管完成！已自動領取：${done.join('、')}！`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '藥老託管存檔');
+    notify();
+    return { ok: true, count: done.length, msg };
+  }
+
   function loadFromSlot(slotId) {
     try {
       const raw = localStorage.getItem(getSlotKey(slotId));
@@ -2576,6 +2717,10 @@ window.DOUPO_ENGINE = (() => {
     claimOfflineReward,
     getRetentionBadges,
     getTodayKey,
-    completeArcAct
+    completeArcAct,
+    getCurrentNemesis,
+    resolveNemesisWin,
+    getYaoLaoClaimableCount,
+    claimAllByYaoLao
   };
 })();

@@ -20,7 +20,8 @@
     flameAid: 'none',      // none | ice | pill
     selectedBotId: null,
     openModal: null,       // null | 'saves' | 'vars' | 'bot' | 'ending'
-    renderedAdvId: null
+    renderedAdvId: null,
+    caveMoreOpen: false
   };
 
   // Bottom Classic NPC Typewriter Dialogue State
@@ -312,6 +313,11 @@
       `;
     }
     const qiOverflowGlow = canBreak && s.qi >= s.qiNeed * 3;
+    const inFever = Boolean(s.feverUntil && Date.now() < s.feverUntil);
+    const feverSec = inFever ? Math.ceil((s.feverUntil - Date.now()) / 1000) : 0;
+    const feverCharge = s.feverCharge || 0;
+    const yaoClaimCnt = E.getYaoLaoClaimableCount ? E.getYaoLaoClaimableCount(s) : 0;
+    const nem = E.getCurrentNemesis ? E.getCurrentNemesis(s) : null;
 
     const ownedFlamesHtml = s.flames.length
       ? s.flames.map(fid => {
@@ -354,10 +360,12 @@
         <span>${tideActive ? `🔥 <strong>${esc(s.energyTide.name)}</strong> 爆發中（修煉 ×1.5｜剩 ${tideCd}）` : `📍 地域：<strong>${esc(region.name)}</strong>｜能量潮汐倒數 ${tideCd}`}</span>
         ${yaoLeft > 0 ? `<span class="badge cyan">👴 藥老×2 (${yaoLeft}s)</span>` : `<button class="icon-btn" style="padding:2px 7px;font-size:10.5px;" data-act="trigger-adv">📜 感應奇遇</button>`}
       </div>
-      <div class="cultivate-orb-box" style="padding:10px 11px;">
+      <div class="cultivate-orb-box ${inFever ? 'fever-active' : ''}" style="padding:10px 11px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;gap:4px;flex-wrap:wrap;">
           <span class="badge gold">焚訣 Lv.${s.fenjueLvl}</span>
-          <span style="color:var(--muted);font-family:var(--mono);">+${fmtNum(rate)}/次</span>
+          <span style="color:${inFever ? '#fef08a' : 'var(--muted)'};font-family:var(--mono);font-weight:${inFever ? '900' : '400'};">
+            ${inFever ? `🔥狂熱×3 (${feverSec}s)` : `+${fmtNum(rate)}/次 · 連擊 ${feverCharge}/10`}
+          </span>
           <div style="display:flex;gap:4px;margin-left:auto;">
             <button class="icon-btn" style="padding:3px 6px;font-size:10.5px;${s.autoBreakMinor ? 'border-color:var(--purple);color:var(--purple);' : ''}" data-act="toggle-autobreak">${s.autoBreakMinor ? '⚡連破:開' : '連破:關'}</button>
             <button class="icon-btn" style="padding:3px 6px;font-size:10.5px;" data-act="toggle-auto">${s.autoCultivate ? '⏸ 掛機:開' : '▶ 掛機:關'}</button>
@@ -373,30 +381,57 @@
         </div>
 
         <div class="btn-grid-2">
-          <button class="game-btn gold" data-act="cultivate">🔥 聚氣吸納 (+${fmtNum(rate)})</button>
+          <button class="game-btn gold" data-act="cultivate">${inFever ? `🔥 狂熱暴走 (+${fmtNum(rate)})` : `🔥 聚氣吸納 (+${fmtNum(rate)})`}</button>
           ${isMinorBreak
             ? `<button class="game-btn purple ${qiOverflowGlow ? 'pulse-break' : ''}" data-act="auto-break">⚡ 一鍵連破小星</button>`
             : `<button class="game-btn ${canBreak ? 'purple' : ''} ${qiOverflowGlow ? 'pulse-break' : ''}" data-act="breakthrough" ${canBreak ? '' : 'disabled'}>⚡ 渡劫突破 (${chance}%)</button>`}
         </div>
+
+        ${yaoClaimCnt > 0 ? `
+          <button class="yaolao-sweep-btn" data-act="yaolao-sweep">
+            <span>👴 藥老一鍵託管收菜（有 <strong>${yaoClaimCnt}</strong> 項可領獎勵）</span>
+            <span style="font-weight:900;color:#fef08a;">1秒全領 ▸</span>
+          </button>
+        ` : ''}
+
+        ${nem ? `
+          <div class="nemesis-bar">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:10px;color:#fca5a5;font-weight:800;">⚔️ 當前宿敵（已斬 ${s.nemesisKills || 0} 位）· 勝獎 💎${nem.rewardXianyu}</div>
+              <div style="font-size:11.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${esc(nem.bot.name)} <span style="font-weight:400;color:#fde68a;font-family:var(--mono);font-size:10.5px;">戰力 ${fmtNum(nem.bot.power)}${nem.diffPct > 0 ? ` (+${nem.diffPct}%)` : ' (可穩殺)'}</span>
+              </div>
+            </div>
+            <button class="game-btn danger" style="padding:5px 9px;font-size:11px;flex-shrink:0;" data-act="fight-nemesis" data-botid="${nem.bot.id}">⚔️ 越級斬殺</button>
+          </div>
+        ` : ''}
+
         <div class="ret-hub-strip">
           <button class="ret-hub-btn" data-act="open-ret" data-rtab="signin">📅 簽到${rBadges.signin ? '<span class="ret-dot"></span>' : ''}</button>
           <button class="ret-hub-btn" data-act="open-ret" data-rtab="daily">🎯 懸賞${rBadges.daily ? `<span class="ret-cnt">${rBadges.daily}</span>` : ''}</button>
           <button class="ret-hub-btn" data-act="open-ret" data-rtab="tower">🗼 煉氣塔${rBadges.tower ? '<span class="ret-dot"></span>' : ''}</button>
           <button class="ret-hub-btn" data-act="open-ret" data-rtab="ach">🏆 成就${rBadges.ach ? `<span class="ret-cnt">${rBadges.ach}</span>` : ''}</button>
         </div>
-        <div class="btn-grid-3" style="margin-top:6px;">
-          <button class="game-btn" style="padding:7px 4px;font-size:11.5px;" data-act="open-wardrobe">👗 換裝(100)</button>
-          <button class="game-btn" style="padding:7px 4px;font-size:11.5px;" data-act="goto-pets">🐾 靈寵(12)</button>
-          <button class="game-btn jade" style="padding:7px 4px;font-size:11.5px;" data-act="rest-restore">🛏️ 回滿體力</button>
-        </div>
-        <div class="btn-grid-3" style="margin-top:5px;">
-          <button class="game-btn purple" style="padding:6px 4px;font-size:11px;" data-act="open-rt-spar">⚔️ 即時演武</button>
-          <button class="game-btn gold" style="padding:6px 4px;font-size:11px;" data-act="open-gacha">🔮 尋寶閣</button>
-          <button class="game-btn" style="padding:6px 4px;font-size:11px;" data-act="open-world-npcs">📜 人物誌</button>
-        </div>
-        <div style="margin-top:5px;">
-          <button class="game-btn" style="width:100%;padding:5px 8px;font-size:11px;" data-act="calm-mind">🧘 靜心壓制心魔（清除負面雜念）</button>
-        </div>
+
+        <button class="cave-more-toggle" data-act="toggle-cave-more">
+          <span>${uiState.caveMoreOpen ? '▾ 收起更多修行功能' : '▸ 展開更多功能（換裝 / 靈寵 / 尋寶閣 / 人物誌 / 演武 / 休養）'}</span>
+        </button>
+
+        ${uiState.caveMoreOpen ? `
+          <div class="btn-grid-3" style="margin-top:6px;">
+            <button class="game-btn" style="padding:7px 4px;font-size:11.5px;" data-act="open-wardrobe">👗 換裝(100)</button>
+            <button class="game-btn" style="padding:7px 4px;font-size:11.5px;" data-act="goto-pets">🐾 靈寵(12)</button>
+            <button class="game-btn jade" style="padding:7px 4px;font-size:11.5px;" data-act="rest-restore">🛏️ 回滿體力</button>
+          </div>
+          <div class="btn-grid-3" style="margin-top:5px;">
+            <button class="game-btn purple" style="padding:6px 4px;font-size:11px;" data-act="open-rt-spar">⚔️ 即時演武</button>
+            <button class="game-btn gold" style="padding:6px 4px;font-size:11px;" data-act="open-gacha">🔮 尋寶閣</button>
+            <button class="game-btn" style="padding:6px 4px;font-size:11px;" data-act="open-world-npcs">📜 人物誌</button>
+          </div>
+          <div style="margin-top:5px;">
+            <button class="game-btn" style="width:100%;padding:5px 8px;font-size:11px;" data-act="calm-mind">🧘 靜心壓制心魔（清除負面雜念）</button>
+          </div>
+        ` : ''}
       </div>
 
       <div class="panel-card">
@@ -1781,6 +1816,25 @@
       if (window.DOUPO_MODALS) window.DOUPO_MODALS.openShopModal('gacha');
     } else if (act === 'auto-break') {
       showToast(E.autoBreakMinorStars().msg);
+    } else if (act === 'yaolao-sweep') {
+      showToast(E.claimAllByYaoLao().msg);
+    } else if (act === 'toggle-cave-more') {
+      uiState.caveMoreOpen = !uiState.caveMoreOpen;
+      renderAll(s);
+    } else if (act === 'fight-nemesis') {
+      const nem = E.getCurrentNemesis(s);
+      if (nem && window.DOUPO_MODALS && window.DOUPO_MODALS.openBattleArena) {
+        const ratio = Math.max(0.7, Math.min(1.6, nem.bot.power / Math.max(1, nem.myPwr)));
+        window.DOUPO_MODALS.openBattleArena({
+          name: `宿敵・${nem.bot.name}`,
+          cg: 'assets/cg_dual_emperor.jpg',
+          powerMult: ratio
+        }, (won) => {
+          if (won) showToast(E.resolveNemesisWin(nem.bot.id).msg);
+          else showToast(`暫時不敵宿敵【${nem.bot.name}】，強化戰力或運用極限閃避再戰！`);
+          renderAll(E.getState());
+        });
+      }
     } else if (act === 'open-ret') {
       if (window.DOUPO_RETENTION_UI) {
         window.DOUPO_RETENTION_UI.setToast(showToast);

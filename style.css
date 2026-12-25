@@ -2181,3 +2181,59 @@ html, body {
   0%, 100% { box-shadow: 0 0 10px rgba(245, 196, 81, 0.45); }
   50%      { box-shadow: 0 0 24px rgba(245, 196, 81, 0.95); }
 }
+
+
+/* 藥老一鍵託管收菜、焚訣狂熱暴走、個人宿敵追殺條、洞府精簡抽屜 */
+.cultivate-orb-box.fever-active {
+  border-color: #fef08a !important;
+  box-shadow: 0 0 26px rgba(251, 113, 56, 0.58), inset 0 0 24px rgba(245, 196, 81, 0.22);
+}
+.yaolao-sweep-btn {
+  width: 100%;
+  margin-top: 7px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.26), rgba(245, 158, 11, 0.30));
+  border: 1.5px solid #f5c451;
+  color: #ecfdf5;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 4px 14px rgba(245, 196, 81, 0.22);
+}
+.yaolao-sweep-btn:hover { border-color: #fef08a; }
+
+.nemesis-bar {
+  margin-top: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.36), rgba(15, 18, 30, 0.92));
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cave-more-toggle {
+  width: 100%;
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(15, 20, 34, 0.72);
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+}
+.cave-more-toggle:hover {
+  color: #fde68a;
+  border-color: rgba(245, 196, 81, 0.55);
+}
