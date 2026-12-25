@@ -435,6 +435,7 @@
     const subNav = `
       <div class="subtabs">
         <button class="subtab-btn ${uiState.storySub === 'main' ? 'active' : ''}" data-sub="story:main">主線分歧</button>
+        <button class="subtab-btn ${uiState.storySub === 'arcs' ? 'active' : ''}" data-sub="story:arcs">🔥爽文劇場</button>
         <button class="subtab-btn ${uiState.storySub === 'side' ? 'active' : ''}" data-sub="story:side">支線任務</button>
         <button class="subtab-btn ${uiState.storySub === 'sudden' ? 'active' : ''}" data-sub="story:sudden">突發${s.activeSuddenEvent ? ' ⚡' : ''}</button>
         <button class="subtab-btn ${uiState.storySub === 'journal' ? 'active' : ''}" data-sub="story:journal">歷練札記(${jCount})</button>
@@ -534,6 +535,45 @@
           </div>
         ` + chronicleHtml;
       }
+    } else if (uiState.storySub === 'arcs') {
+      const arcs = window.DOUPO_ARCS ? window.DOUPO_ARCS.ARCS : [];
+      const doneSet = new Set(s.completedArcActs || []);
+      body = arcs.map(arc => {
+        const doneCnt = arc.acts.filter(x => doneSet.has(x.id)).length;
+        const pct = Math.round((doneCnt / arc.acts.length) * 100);
+        const allDone = doneCnt === arc.acts.length;
+        return `
+          <div class="panel-card gold-border" style="margin-bottom:10px;">
+            <div class="sec-head" style="margin-bottom:4px;">
+              <div class="sec-title" style="color:var(--gold);">🎬 ${esc(arc.title)}</div>
+              <span class="badge ${allDone ? 'jade' : 'flame'}">${doneCnt}/${arc.acts.length} 幕</span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;margin-bottom:5px;">${esc(arc.subtitle)}</div>
+            <div class="progress-track" style="margin-bottom:8px;height:6px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              ${arc.acts.map(act => {
+                const isDone = doneSet.has(act.id);
+                return `
+                  <div style="display:flex;gap:8px;align-items:center;padding:7px;border-radius:10px;background:rgba(10,14,26,0.88);border:1px solid ${isDone ? 'rgba(52,211,153,0.45)' : 'rgba(245,196,81,0.3)'};">
+                    <img src="${act.sceneBg}" alt="" style="width:62px;height:44px;object-fit:cover;border-radius:7px;border:1px solid var(--gold);flex-shrink:0;" />
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:11.5px;font-weight:900;color:${isDone ? '#34d399' : '#fef08a'};">${esc(act.ep)}・${esc(act.title)}</div>
+                      <div style="font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍${esc(act.stageLabel)}｜👥${act.cast.join('、')}</div>
+                      <div style="font-size:10px;color:#fb923c;">🔥 爽度 ${act.provocation}%${act.battle ? '｜⚔️含實戰' : ''}</div>
+                    </div>
+                    <button class="game-btn ${isDone ? 'jade' : 'gold'}" style="padding:5px 8px;font-size:10.5px;flex-shrink:0;" data-act="play-arc-act" data-arc="${arc.id}" data-epid="${act.id}">
+                      ${isDone ? '重溫' : '🎬開演'}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div style="margin-top:7px;font-size:10.5px;color:#fde68a;text-align:center;">
+              ${allDone ? `👑 已解鎖封神稱號：【${esc(arc.rewardTitle)}】！` : `🎁 全幕通關解鎖稱號：【${esc(arc.rewardTitle)}】＋ 終極大禮包！`}
+            </div>
+          </div>
+        `;
+      }).join('');
     } else if (uiState.storySub === 'side') {
       const allVQs = window.DOUPO_QUESTS ? window.DOUPO_QUESTS.VARIABLE_QUESTS : [];
       const doneSet = new Set(s.completedQuests || []);
@@ -1776,6 +1816,44 @@
       uiState.tab = 'story'; uiState.storySub = 'main'; renderAll(s);
     } else if (act === 'goto-cultivate') {
       uiState.tab = 'cultivate'; renderAll(s);
+    } else if (act === 'play-arc-act') {
+      const arcId = actEl.dataset.arc;
+      const epId = actEl.dataset.epid;
+      const arc = window.DOUPO_ARCS ? window.DOUPO_ARCS.ARCS.find(a => a.id === arcId) : null;
+      const ep = arc ? arc.acts.find(x => x.id === epId) : null;
+      if (arc && ep && window.DOUPO_MODALS) {
+        window.DOUPO_MODALS.openStoryTheater({
+          title: `${ep.ep}・${ep.title}`,
+          subtitle: `📍 ${ep.stageLabel}（爽度 ${ep.provocation}%）`,
+          cg: ep.sceneBg,
+          bgTint: ep.sceneTint,
+          script: ep.script,
+          choices: [
+            {
+              label: ep.battle ? `⚔️ 霸氣迎戰【${ep.battle.name}】！` : '🔥 一念逆轉・引爆全場震驚！',
+              hint: ep.battle ? '開啟 60fps 即時戰鬥，勝出後刷出 120 假人震驚彈幕！' : '完成本幕立即領取獎勵並引爆圍觀彈幕！',
+              onPick: () => {
+                if (ep.battle) {
+                  window.DOUPO_MODALS.openBattleArena(ep.battle, (won) => {
+                    if (won) {
+                      const r = E.completeArcAct(arc.id, ep.id);
+                      showToast(r.msg);
+                    } else {
+                      showToast('此戰失利，提升戰力後可隨時重新演繹！');
+                    }
+                    uiState.tab = 'story'; uiState.storySub = 'arcs'; renderAll(E.getState());
+                  });
+                } else {
+                  window.DOUPO_MODALS.close();
+                  const r = E.completeArcAct(arc.id, ep.id);
+                  showToast(r.msg);
+                  uiState.tab = 'story'; uiState.storySub = 'arcs'; renderAll(E.getState());
+                }
+              }
+            }
+          ]
+        });
+      }
     } else if (act === 'replay-chapter') {
       const idx = Number(actEl.dataset.idx);
       if (window.DOUPO_MODALS && L.MAIN_CHAPTERS[idx]) {

@@ -87,6 +87,8 @@ window.DOUPO_ENGINE = (() => {
       gachaSeenIds: [],
       gachaSkipAnim: false,
       completedQuests: [],
+      completedArcActs: [],
+      claimedArcTitles: [],
 
       // 3c. Wardrobe (100 Outfits), Pets (12 Beasts), Refined Flames & Witcher-3 Cutscenes
       ownedOutfits: ['r_01', 'h_01', 'w_01', 'a_01'],
@@ -257,6 +259,8 @@ window.DOUPO_ENGINE = (() => {
     if (!Array.isArray(s.gachaSeenIds)) s.gachaSeenIds = [];
     if (typeof s.gachaSkipAnim !== 'boolean') s.gachaSkipAnim = false;
     if (!Array.isArray(s.completedQuests)) s.completedQuests = [];
+    if (!Array.isArray(s.completedArcActs)) s.completedArcActs = [];
+    if (!Array.isArray(s.claimedArcTitles)) s.claimedArcTitles = [];
     if (!Array.isArray(s.ownedOutfits)) s.ownedOutfits = ['r_01', 'h_01', 'w_01', 'a_01'];
     if (!s.equipped) s.equipped = { robe: 'r_01', head: 'h_01', weapon: 'w_01', back: '', aura: 'a_01' };
     if (!Array.isArray(s.ownedPets)) s.ownedPets = [];
@@ -2366,6 +2370,55 @@ window.DOUPO_ENGINE = (() => {
     return { signin, daily: taskReady + chestReady, tower, ach };
   }
 
+  function completeArcAct(arcId, actId) {
+    if (!window.DOUPO_ARCS) return { ok: false, msg: '爽文劇情模組未載入。' };
+    const arc = window.DOUPO_ARCS.ARCS.find(a => a.id === arcId);
+    if (!arc) return { ok: false, msg: '找不到此卷爽文劇情。' };
+    const act = arc.acts.find(x => x.id === actId);
+    if (!act) return { ok: false, msg: '找不到此幕劇情。' };
+    if (!Array.isArray(state.completedArcActs)) state.completedArcActs = [];
+    if (!Array.isArray(state.claimedArcTitles)) state.claimedArcTitles = [];
+
+    const firstClear = !state.completedArcActs.includes(actId);
+    if (firstClear) {
+      state.completedArcActs.push(actId);
+      applyEffects(state, act.reward);
+    }
+
+    // Push live shocking barrage lines from the 120-bot crowd into World Chat & Ticker!
+    const barrage = act.barrage || [];
+    barrage.slice().reverse().forEach((line, i) => {
+      state.worldChat.unshift({
+        id: `arcb_${Date.now()}_${i}`,
+        type: 'system',
+        name: '圍觀彈幕',
+        text: line,
+        time: `第${state.day}日 ${SHICHEN[state.shichenIdx]}`
+      });
+    });
+    if (barrage.length) state.ticker = barrage[0];
+    if (state.worldChat.length > 50) state.worldChat.length = 50;
+
+    let msg = firstClear
+      ? `🔥 通關【${act.ep}・${act.title}】！爽度爆表，獎勵已入納戒！`
+      : `🎬 已重溫【${act.ep}・${act.title}】高燃名場面！`;
+
+    // Check full arc clear bonus
+    const allCleared = arc.acts.every(x => state.completedArcActs.includes(x.id));
+    if (allCleared && !state.claimedArcTitles.includes(arc.id)) {
+      state.claimedArcTitles.push(arc.id);
+      applyEffects(state, arc.finishReward);
+      msg = `👑【全幕封神】通關《${arc.title}》！獲稱號「${arc.rewardTitle}」＋ 終極大禮包！`;
+      addJournal(`👑 ${msg}`, state);
+    }
+
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX(allCleared ? 'gacha_tian' : 'gacha_di');
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '爽文劇場存檔');
+    notify();
+    return { ok: true, firstClear, allCleared, msg };
+  }
+
   function loadFromSlot(slotId) {
     try {
       const raw = localStorage.getItem(getSlotKey(slotId));
@@ -2522,6 +2575,7 @@ window.DOUPO_ENGINE = (() => {
     sweepTower,
     claimOfflineReward,
     getRetentionBadges,
-    getTodayKey
+    getTodayKey,
+    completeArcAct
   };
 })();

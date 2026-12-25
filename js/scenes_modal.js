@@ -217,13 +217,16 @@ window.DOUPO_MODALS = (() => {
     function renderTheater() {
       const line = cfg.script[lineIdx] || cfg.script[cfg.script.length - 1];
       const atEnd = lineIdx >= cfg.script.length - 1;
-      const portrait = resolvePortrait(line.speaker);
+      const portrait = line.portrait || resolvePortrait(line.speaker);
+      const sceneBg = line.sceneBg || cfg.cg || 'assets/cg_wutan_oath.jpg';
+      const tintStyle = cfg.bgTint ? `background:${cfg.bgTint};` : '';
 
       overlayEl.classList.add('open');
       overlayEl.innerHTML = `
         <div class="cinematic-box">
           <div class="cg-stage">
-            <img src="${cfg.cg || 'assets/cg_wutan_oath.jpg'}" alt="" class="cg-bg-img" />
+            <img src="${sceneBg}" alt="" class="cg-bg-img" />
+            ${cfg.bgTint ? `<div style="position:absolute;inset:0;pointer-events:none;${tintStyle}"></div>` : ''}
             <div class="cg-vignette"></div>
             <canvas id="theaterFxCanvas" width="440" height="230" class="cg-fx-canvas"></canvas>
             <div class="cg-top-bar">
