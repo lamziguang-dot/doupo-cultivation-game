@@ -63,6 +63,7 @@ window.DOUPO_MODALS = (() => {
 
   function close() {
     if (activeRaf) { cancelAnimationFrame(activeRaf); activeRaf = null; }
+    if (window.DOUPO_GACHA_UI) window.DOUPO_GACHA_UI.unmount();
     if (window.DOUPO_VOICE) window.DOUPO_VOICE.stop();
     activeMode = null;
     if (overlayEl) {
@@ -1151,7 +1152,7 @@ window.DOUPO_MODALS = (() => {
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;flex-wrap:wrap;gap:6px;">
               <span class="badge gold">${vip.title} (累充 ¥${s.totalRmb})</span>
-              <span style="font-family:var(--mono);color:#38bdf8;font-weight:800;">💰${s.gold.toLocaleString()}｜💎${s.xianyu.toLocaleString()}</span>
+              <span data-shop-bal style="font-family:var(--mono);color:#38bdf8;font-weight:800;">💰${s.gold.toLocaleString()}｜💎${s.xianyu.toLocaleString()}</span>
             </div>
             <div style="font-size:11px;color:#94a3b8;margin-top:5px;">
               ※ 本商城為<strong>純虛擬免費體驗</strong>，絕不扣除真實費用；換裝買完立刻實時穿戴於無框角色身上！
@@ -1162,7 +1163,7 @@ window.DOUPO_MODALS = (() => {
             <div class="subtabs" style="margin-bottom:10px;">
               <button class="subtab-btn ${sub === 'topup' ? 'active' : ''}" data-ssub="topup">💎 儲值</button>
               <button class="subtab-btn ${sub === 'wardrobe' ? 'active' : ''}" data-ssub="wardrobe">👗 換裝(100)</button>
-              <button class="subtab-btn ${sub === 'gacha' ? 'active' : ''}" data-ssub="gacha">🔥 十連抽</button>
+              <button class="subtab-btn ${sub === 'gacha' ? 'active' : ''}" data-ssub="gacha">🔮 尋寶閣</button>
               <button class="subtab-btn ${sub === 'vip' ? 'active' : ''}" data-ssub="vip">👑 VIP基金</button>
             </div>
 
@@ -1252,30 +1253,7 @@ window.DOUPO_MODALS = (() => {
                 }).join('')}
               </div>
             ` : sub === 'gacha' ? `
-              <div class="panel-card flame-border" style="text-align:center;margin-bottom:10px;background:radial-gradient(circle at 50% 20%,rgba(245,196,81,0.2),rgba(14,18,30,0.95));">
-                <div style="font-size:15px;font-weight:900;color:var(--gold);margin-bottom:4px;">🔥 異火天機閣・萬火祈願</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">
-                  十連必出 <strong>SSR/UR</strong>！距離保底絕世金光 UR 還差 <strong style="color:var(--gold);">${20 - s.gachaPity}</strong> 抽（累計已抽 ${s.gachaTotal} 次）
-                </div>
-                <div class="btn-grid-2">
-                  <button class="game-btn purple" data-gacha="1">✨ 單抽祈願 (100仙玉)</button>
-                  <button class="game-btn gold" data-gacha="10">👑 十連祈願 (900仙玉)</button>
-                </div>
-              </div>
-
-              ${lastGacha ? `
-                <div class="panel-card gold-border">
-                  <div class="sec-title" style="color:var(--gold);margin-bottom:7px;">🎉 本次祈願結果</div>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                    ${lastGacha.map(item => `
-                      <div style="padding:7px;border-radius:9px;background:rgba(8,11,20,0.8);border:1.5px solid ${item.color};font-size:11.5px;">
-                        <span class="badge" style="color:${item.color};border-color:${item.color};padding:0 5px;">${item.rarity}</span>
-                        <div style="font-weight:800;margin-top:3px;color:${item.color};">${esc(item.name)}</div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : '<div class="panel-card" style="font-size:12px;color:var(--muted);text-align:center;">獎池包含：九品帝品雛丹(UR)、上古異火殘圖×2(UR)、古薰兒金帝信物(UR)、六品破宗丹(SSR)、萬年養魂玉等！</div>'}
+              <div id="gachaHostContainer"></div>
             ` : `
               <div class="panel-card gold-border" style="margin-bottom:9px;">
                 <div class="sec-head">
@@ -1321,6 +1299,7 @@ window.DOUPO_MODALS = (() => {
         b.onclick = () => {
           sub = b.dataset.ssub;
           if (sub !== 'wardrobe' && activeRaf) { cancelAnimationFrame(activeRaf); activeRaf = null; }
+          if (sub !== 'gacha' && window.DOUPO_GACHA_UI) window.DOUPO_GACHA_UI.unmount();
           renderShop();
         };
       });
@@ -1358,6 +1337,24 @@ window.DOUPO_MODALS = (() => {
         };
       });
       if (sub === 'wardrobe') startWardrobePreviewLoop();
+      if (sub === 'gacha' && window.DOUPO_GACHA_UI) {
+        const gHost = document.getElementById('gachaHostContainer');
+        if (gHost) {
+          window.DOUPO_GACHA_UI.mount(gHost, {
+            onToast,
+            onStateChange: () => {
+              const cur = E().getState();
+              const hdrBal = overlayEl.querySelector('[data-shop-bal]');
+              if (hdrBal) hdrBal.textContent = `💰${cur.gold.toLocaleString()}｜💎${cur.xianyu.toLocaleString()}`;
+            },
+            onGotoTopup: () => {
+              window.DOUPO_GACHA_UI.unmount();
+              sub = 'topup';
+              renderShop();
+            }
+          });
+        }
+      }
       const btnFC = document.getElementById('btnClaimFirst');
       if (btnFC) btnFC.onclick = () => { onToast(E().claimFirstCharge().msg); renderShop(); };
       overlayEl.querySelectorAll('[data-topup]').forEach(b => {
@@ -1385,5 +1382,9 @@ window.DOUPO_MODALS = (() => {
     renderShop();
   }
 
-  return { init, close, openChapterTransition, openStoryTheater, openBattleArena, openTribulationModal, openAlchemyMinigame, openShopModal };
+  function openGachaModal() {
+    openShopModal('gacha');
+  }
+
+  return { init, close, openChapterTransition, openStoryTheater, openBattleArena, openTribulationModal, openAlchemyMinigame, openShopModal, openGachaModal };
 })();

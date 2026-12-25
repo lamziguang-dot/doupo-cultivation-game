@@ -83,6 +83,9 @@ window.DOUPO_ENGINE = (() => {
       growthFundClaimed: [],
       gachaPity: 0,
       gachaTotal: 0,
+      gachaHistory: [],
+      gachaSeenIds: [],
+      gachaSkipAnim: false,
       completedQuests: [],
 
       // 3c. Wardrobe (100 Outfits), Pets (12 Beasts), Refined Flames & Witcher-3 Cutscenes
@@ -241,6 +244,9 @@ window.DOUPO_ENGINE = (() => {
     if (!Array.isArray(s.growthFundClaimed)) s.growthFundClaimed = [];
     if (typeof s.gachaPity !== 'number') s.gachaPity = 0;
     if (typeof s.gachaTotal !== 'number') s.gachaTotal = 0;
+    if (!Array.isArray(s.gachaHistory)) s.gachaHistory = [];
+    if (!Array.isArray(s.gachaSeenIds)) s.gachaSeenIds = [];
+    if (typeof s.gachaSkipAnim !== 'boolean') s.gachaSkipAnim = false;
     if (!Array.isArray(s.completedQuests)) s.completedQuests = [];
     if (!Array.isArray(s.ownedOutfits)) s.ownedOutfits = ['r_01', 'h_01', 'w_01', 'a_01'];
     if (!s.equipped) s.equipped = { robe: 'r_01', head: 'h_01', weapon: 'w_01', back: '', aura: 'a_01' };
@@ -1039,15 +1045,38 @@ window.DOUPO_ENGINE = (() => {
     return { ok: true, msg: `領取返利成功：仙玉 +${reward}！` };
   }
 
+  function getGachaTierMeta(rarity) {
+    if (rarity === 'UR')  return { tierKey: 'tian',  tierRank: 4, tierLabel: '天階・異火', color: '#f5c451' };
+    if (rarity === 'SSR') return { tierKey: 'di',    tierRank: 3, tierLabel: '地階',       color: '#c084fc' };
+    if (rarity === 'SR')  return { tierKey: 'xuan',  tierRank: 2, tierLabel: '玄階',       color: '#38bdf8' };
+    return                       { tierKey: 'huang', tierRank: 1, tierLabel: '黃階',       color: '#6ee7b7' };
+  }
+
+  function setGachaSkipAnim(flag) {
+    if (!state) return;
+    state.gachaSkipAnim = !!flag;
+    saveToSlot(AUTO_SLOT, '自動存檔');
+  }
+
   function rollGacha(count = 1) {
     const cost = count === 10 ? 900 : 100;
     if (state.xianyu < cost) return { ok: false, msg: `仙玉不足！需要 ${cost} 仙玉（目前 ${state.xianyu}）。` };
     state.xianyu -= cost;
 
+    if (!Array.isArray(state.gachaHistory)) state.gachaHistory = [];
+    if (!Array.isArray(state.gachaSeenIds)) state.gachaSeenIds = [];
+    if (!state.bag) state.bag = { flame_shard: 0 };
+
     const pool = window.DOUPO_QUESTS.GACHA_POOL;
     const totalW = pool.reduce((s, x) => s + x.weight, 0);
     const results = [];
     let gotUR = false;
+    let highestTierRank = 1;
+    let highestTierKey = 'huang';
+
+    const nowDate = new Date();
+    const pad2 = n => String(n).padStart(2, '0');
+    const clockStr = `${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}:${pad2(nowDate.getSeconds())}`;
 
     for (let i = 0; i < count; i++) {
       state.gachaPity++;
@@ -1070,8 +1099,59 @@ window.DOUPO_ENGINE = (() => {
         if (!picked) picked = pool[pool.length - 1];
       }
       if (picked.rarity === 'UR') { state.gachaPity = 0; gotUR = true; }
+
+      const meta = getGachaTierMeta(picked.rarity);
+      if (meta.tierRank > highestTierRank) {
+        highestTierRank = meta.tierRank;
+        highestTierKey = meta.tierKey;
+      }
+
+      const wasSeen = state.gachaSeenIds.includes(picked.id);
+      const isNew = !wasSeen;
+      if (isNew) state.gachaSeenIds.push(picked.id);
+
+      // Detect duplicate collectible/skill/outfit items and convert bonus shards/spirit-stones
+      const isUniqueCollectible = Boolean(
+        picked.unique ||
+        picked.id === 'g_ur_xuner' ||
+        (picked.fx && (picked.fx.skill || picked.fx.outfit))
+      );
+      let dupNote = '';
+      if (wasSeen && isUniqueCollectible) {
+        const shardGain = picked.rarity === 'UR' ? 5 : picked.rarity === 'SSR' ? 3 : 1;
+        const stoneGain = picked.rarity === 'UR' ? 1200 : picked.rarity === 'SSR' ? 500 : 200;
+        state.bag.flame_shard = (state.bag.flame_shard || 0) + shardGain;
+        state.gold += stoneGain;
+        dupNote = `重複轉化：異火碎片 +${shardGain}・靈石 +${stoneGain.toLocaleString()}`;
+      }
+
       applyEffects(state, picked.fx);
-      results.push(picked);
+      const entry = {
+        ...picked,
+        tierKey: meta.tierKey,
+        tierRank: meta.tierRank,
+        tierLabel: meta.tierLabel,
+        isNew,
+        dupNote
+      };
+      results.push(entry);
+
+      state.gachaHistory.unshift({
+        ts: Date.now(),
+        timeStr: `第${state.day}日 ${clockStr}`,
+        id: picked.id,
+        name: picked.name,
+        rarity: picked.rarity,
+        tierKey: meta.tierKey,
+        tierLabel: meta.tierLabel,
+        color: picked.color || meta.color,
+        isNew,
+        dupNote
+      });
+    }
+
+    if (state.gachaHistory.length > 30) {
+      state.gachaHistory = state.gachaHistory.slice(0, 30);
     }
 
     if (gotUR) {
@@ -1082,7 +1162,14 @@ window.DOUPO_ENGINE = (() => {
     addLog(state, `異火天機閣 ${count} 連祈願：抽得 ${results.slice(0, 3).map(r => r.name).join('、')}${count > 3 ? ' 等 ' + count + ' 件至寶' : ''}！`);
     saveToSlot(AUTO_SLOT, '抽卡自動存檔');
     notify();
-    return { ok: true, results, gotUR, msg: gotUR ? '✨ 金光爆發！抽中 UR 絕世至寶！' : `已完成 ${count} 連祈願！` };
+    return {
+      ok: true,
+      results,
+      gotUR,
+      highestTierKey,
+      highestTierRank,
+      msg: gotUR ? '✨ 天階金光爆發！抽中 UR 絕世至寶！' : `已完成 ${count} 連祈願！`
+    };
   }
 
   function usePill(pillId) {
@@ -2111,6 +2198,8 @@ window.DOUPO_ENGINE = (() => {
     buyGrowthFund,
     claimGrowthFund,
     rollGacha,
+    setGachaSkipAnim,
+    getGachaTierMeta,
     sendPlayerChat,
     duelBot,
     interactForumPost,

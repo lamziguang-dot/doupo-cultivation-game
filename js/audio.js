@@ -15,6 +15,15 @@ window.DOUPO_AUDIO = (() => {
     plaza:     'assets/music/bgm_plaza.m4a'      // 烏坦城江湖廣場：The Village Beyond the Clouds (Loop)
   };
 
+  // ★ 開獎與互動外部音效替換接口（填入 .mp3/.m4a/.wav 路徑即自動改播外部音檔，留空則使用內建玄幻合成音效）
+  const EXTERNAL_SFX_URLS = {
+    gacha_charge: '', // 例：'assets/sfx/gacha_charge.mp3'（聚靈法陣蓄力加速音）
+    gacha_huang:  '', // 例：'assets/sfx/gacha_huang.mp3'（黃階・微弱靈光）
+    gacha_xuan:   '', // 例：'assets/sfx/gacha_xuan.mp3'（玄階・湛藍氣浪）
+    gacha_di:     '', // 例：'assets/sfx/gacha_di.mp3'（地階・紫氣東來）
+    gacha_tian:   ''  // 例：'assets/sfx/gacha_tian.mp3'（天階／異火・金光震屏）
+  };
+
   let ctx = null;
   let masterGain = null;
   let enabled = true;
@@ -295,9 +304,18 @@ window.DOUPO_AUDIO = (() => {
     return enabled;
   }
 
-  // 專屬動作合成音效（低沉鬥氣、清脆金幣、天雷氣浪、火焰鐘鳴）
+  // 專屬動作合成音效（低沉鬥氣、清脆金幣、天雷氣浪、火焰鐘鳴、天機尋寶閣四階開獎音效）
   function playSFX(kind) {
-    if (!enabled || !ensureContext()) return;
+    if (!enabled) return;
+    if (EXTERNAL_SFX_URLS[kind]) {
+      try {
+        const sfxEl = new Audio(EXTERNAL_SFX_URLS[kind]);
+        sfxEl.volume = Math.min(1, volume * 1.15);
+        sfxEl.play().catch(() => {});
+        return;
+      } catch (e) { /* fall back to Web Audio synthesis */ }
+    }
+    if (!ensureContext()) return;
     if (kind === 'qi') {
       playTone(146.83, 0.22, 'sine', 0.24, 0.01);
       playTone(220.00, 0.20, 'triangle', 0.14, 0.02);
@@ -326,6 +344,38 @@ window.DOUPO_AUDIO = (() => {
       [440, 554.37, 659.25, 880].forEach((f, idx) =>
         setTimeout(() => playTone(f, 0.45, 'triangle', 0.16, 0.01), idx * 80)
       );
+    } else if (kind === 'gacha_charge') {
+      // 聚靈羅盤蓄力加速嗡鳴（持續約 0.8s 攀升）
+      [146.83, 196.00, 261.63, 329.63, 440.00, 587.33].forEach((f, idx) =>
+        setTimeout(() => {
+          playTone(f, 0.24, 'triangle', 0.11 + idx * 0.018, 0.015);
+          if (idx >= 3) playNoiseBurst(0.12, 650 + idx * 180, 0.09);
+        }, idx * 115)
+      );
+    } else if (kind === 'gacha_huang') {
+      playTone(523.25, 0.35, 'sine', 0.18, 0.01);
+      setTimeout(() => playTone(659.25, 0.42, 'triangle', 0.14, 0.01), 70);
+    } else if (kind === 'gacha_xuan') {
+      playNoiseBurst(0.24, 900, 0.18);
+      [392.0, 523.25, 659.25, 783.99].forEach((f, idx) =>
+        setTimeout(() => playTone(f, 0.48, 'triangle', 0.16, 0.01), idx * 55)
+      );
+    } else if (kind === 'gacha_di') {
+      playDrum('timpani');
+      playNoiseBurst(0.36, 720, 0.24);
+      [293.66, 440.0, 587.33, 659.25, 880.0].forEach((f, idx) =>
+        setTimeout(() => playTone(f, 0.65, 'sawtooth', 0.13, 0.015, idx % 2 ? 5 : -5), idx * 55)
+      );
+    } else if (kind === 'gacha_tian') {
+      // 天階／異火全螢幕金光爆發：重鼓＋雷嘯＋輝煌五聲金鐘和弦
+      playDrum('timpani');
+      playNoiseBurst(0.65, 420, 0.36);
+      [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66].forEach((f, idx) =>
+        setTimeout(() => {
+          playTone(f, 0.95, 'sawtooth', 0.15, 0.015, -6);
+          playTone(f, 0.95, 'triangle', 0.14, 0.015, 6);
+        }, idx * 58)
+      );
     }
   }
 
@@ -348,6 +398,7 @@ window.DOUPO_AUDIO = (() => {
 
   return {
     EXTERNAL_AUDIO_URLS,
+    EXTERNAL_SFX_URLS,
     TRACKS,
     setTrack,
     setVolume,

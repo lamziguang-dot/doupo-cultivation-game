@@ -361,8 +361,11 @@
         </div>
         <div class="btn-grid-3" style="margin-top:5px;">
           <button class="game-btn purple" style="padding:6px 4px;font-size:11px;" data-act="open-rt-spar">⚔️ 即時演武</button>
-          <button class="game-btn gold" style="padding:6px 4px;font-size:11px;" data-act="open-world-npcs">📜 人物誌</button>
-          <button class="game-btn" style="padding:6px 4px;font-size:11px;" data-act="calm-mind">🧘 壓心魔</button>
+          <button class="game-btn gold" style="padding:6px 4px;font-size:11px;" data-act="open-gacha">🔮 尋寶閣</button>
+          <button class="game-btn" style="padding:6px 4px;font-size:11px;" data-act="open-world-npcs">📜 人物誌</button>
+        </div>
+        <div style="margin-top:5px;">
+          <button class="game-btn" style="width:100%;padding:5px 8px;font-size:11px;" data-act="calm-mind">🧘 靜心壓制心魔（清除負面雜念）</button>
         </div>
       </div>
 
@@ -1646,6 +1649,8 @@
       }
     } else if (act === 'open-shop') {
       if (window.DOUPO_MODALS) window.DOUPO_MODALS.openShopModal('topup');
+    } else if (act === 'open-gacha') {
+      if (window.DOUPO_MODALS) window.DOUPO_MODALS.openShopModal('gacha');
     } else if (act === 'open-main-theater') {
       const ch = L.MAIN_CHAPTERS[s.chapterIdx];
       const th = window.DOUPO_QUESTS && ch ? window.DOUPO_QUESTS.CHAPTER_THEATER[ch.id] : null;
