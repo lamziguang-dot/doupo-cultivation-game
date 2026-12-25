@@ -2139,3 +2139,45 @@ html, body {
   font-weight: 700;
   white-space: nowrap;
 }
+
+
+/* 精簡單行突發事件條 + 鬥氣溢出脈衝金光 */
+.sudden-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(180, 52, 9, 0.42), rgba(124, 45, 18, 0.34));
+  border: 1px solid rgba(251, 146, 60, 0.72);
+  color: #ffedd5;
+  font-size: 11.5px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.sudden-strip:hover { border-color: #fef08a; }
+.sudden-strip-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sudden-strip-go {
+  flex-shrink: 0;
+  font-weight: 900;
+  color: #fef08a;
+  font-size: 11px;
+}
+.pulse-break {
+  box-shadow: 0 0 18px rgba(245, 196, 81, 0.72) !important;
+  border-color: #fef08a !important;
+  animation: breakPulseGold 1.4s ease-in-out infinite;
+}
+@keyframes breakPulseGold {
+  0%, 100% { box-shadow: 0 0 10px rgba(245, 196, 81, 0.45); }
+  50%      { box-shadow: 0 0 24px rgba(245, 196, 81, 0.95); }
+}

@@ -991,6 +991,7 @@ window.DOUPO_MODALS = (() => {
           <div style="font-size:12px;color:#fde68a;margin-bottom:6px;text-align:center;">
             按住或連點「🔥 催動異火」讓指針維持在<strong>黃金火候區</strong>！維持越久越容易引動丹雷出雙倍極品丹！
           </div>
+          <div id="alchHeatCue" style="text-align:center;font-size:12px;font-weight:900;color:#38bdf8;margin-bottom:5px;">❄️ 火候過弱・快按住催動異火！</div>
           <div style="position:relative;height:20px;border-radius:999px;background:#0f172a;border:1px solid var(--border);margin-bottom:8px;overflow:hidden;">
             <div style="position:absolute;left:${aState.sweetMin}%;width:${aState.sweetMax - aState.sweetMin}%;top:0;bottom:0;background:rgba(52,211,153,0.45);border-left:2px solid #34d399;border-right:2px solid #34d399;"></div>
             <div id="tempNeedle" style="position:absolute;left:35%;top:0;bottom:0;width:8px;margin-left:-4px;background:#f5c451;border-radius:4px;box-shadow:0 0 10px #f5c451;"></div>
@@ -1053,6 +1054,12 @@ window.DOUPO_MODALS = (() => {
 
         const needle = document.getElementById('tempNeedle');
         if (needle) needle.style.left = `${aState.temp}%`;
+        const cue = document.getElementById('alchHeatCue');
+        if (cue) {
+          if (aState.temp < aState.sweetMin) { cue.textContent = '❄️ 火候過弱・快按住催動異火！'; cue.style.color = '#38bdf8'; }
+          else if (aState.temp > aState.sweetMax) { cue.textContent = '⚠️ 火候過猛・快鬆手降溫！'; cue.style.color = '#f87171'; }
+          else { cue.textContent = '✨ 黃金火候・保持住！'; cue.style.color = '#34d399'; }
+        }
         const pf = document.getElementById('alchProgFill');
         if (pf) pf.style.width = `${aState.progress}%`;
 

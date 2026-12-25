@@ -139,6 +139,7 @@ window.DOUPO_ENGINE = (() => {
       activeSuddenEvent: null,
       sideCooldowns: {},
       autoCultivate: true,
+      autoBreakMinor: false,
 
       // 6. Server Time, Tide & Auction
       day: 1,
@@ -295,6 +296,7 @@ window.DOUPO_ENGINE = (() => {
     }
     if (typeof s.worldNpcLastNewsMs !== 'number') s.worldNpcLastNewsMs = Date.now();
     if (typeof s.worldNpcNextMoveMs !== 'number') s.worldNpcNextMoveMs = Date.now() + 210000;
+    if (typeof s.autoBreakMinor !== 'boolean') s.autoBreakMinor = false;
     if (typeof s.lastOnlineAt !== 'number') s.lastOnlineAt = Date.now();
     if (s.pendingOfflineReward === undefined) s.pendingOfflineReward = null;
     if (!s.signin || typeof s.signin !== 'object') s.signin = { day: 0, lastDate: '' };
@@ -945,9 +947,15 @@ window.DOUPO_ENGINE = (() => {
       notify();
       return { ok: true, doubleCrit, msg };
     } else {
-      addLog(state, `控火失誤炸爐了！煉製【${p.name}】失敗，藥材化作黑灰。`);
+      state.herbs += 1;
+      state.alchemyXp += 5;
+      if (state.alchemyXp >= 100 && state.alchemyRank < 9) {
+        state.alchemyXp -= 100;
+        state.alchemyRank++;
+      }
+      addLog(state, `控火失誤炸爐（【${p.name}】失敗），但有所感悟：返還靈藥 +1、丹道經驗 +5！`);
       notify();
-      return { ok: false, msg: `炸爐了（火候成丹率 ${rate}%）！` };
+      return { ok: false, msg: `炸爐了（火候成丹率 ${rate}%），返還殘藥 +1、丹道經驗 +5！` };
     }
   }
 
@@ -1604,6 +1612,15 @@ window.DOUPO_ENGINE = (() => {
     // 1. Auto-cultivation gain + Passive Pet perks
     if (state.autoCultivate && !state.activeEnding) {
       state.qi += Math.round(getCultivateRate(state) * 0.45);
+      if (state.autoBreakMinor) {
+        const curR = window.DOUPO_LORE.REALMS[state.realm];
+        if (curR && state.star < curR.maxStar && state.qi >= state.qiNeed) {
+          state.qi -= state.qiNeed;
+          state.star++;
+          recalcQiNeed(state);
+          addLog(state, `⚡ 自動連破：晉升至【${curR.name} ${state.star}星】！`);
+        }
+      }
       if (state.activePet === 'pet_mouse' && tickCounter % 3 === 0) state.gold += 35 + state.realm * 25;
       if (state.activePet === 'pet_ice_drake' && tickCounter % 5 === 0) state.mindDemon = Math.max(0, state.mindDemon - 1);
     }

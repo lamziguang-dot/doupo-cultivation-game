@@ -305,16 +305,13 @@
     let suddenHtml = '';
     if (s.activeSuddenEvent) {
       suddenHtml = `
-        <div class="sudden-alert">
-          <div class="sec-head" style="margin-bottom:5px;">
-            <div class="sec-title" style="color:#fdba74;">⚡ ${esc(s.activeSuddenEvent.title)}</div>
-            <span class="badge flame">${esc(s.activeSuddenEvent.tag)}</span>
-          </div>
-          <div style="font-size:12px;color:#fde68a;margin-bottom:8px;">${esc(s.activeSuddenEvent.text)}</div>
-          <button class="game-btn gold" style="width:100%;" data-act="goto-sudden">立即前往處理突發劇情 →</button>
-        </div>
+        <button class="sudden-strip" data-act="goto-sudden" title="點擊前往處理突發劇情">
+          <span class="sudden-strip-txt">⚡ <strong>${esc(s.activeSuddenEvent.title)}</strong>（${esc(s.activeSuddenEvent.tag)}）</span>
+          <span class="sudden-strip-go">處理 ▸</span>
+        </button>
       `;
     }
+    const qiOverflowGlow = canBreak && s.qi >= s.qiNeed * 3;
 
     const ownedFlamesHtml = s.flames.length
       ? s.flames.map(fid => {
@@ -358,10 +355,13 @@
         ${yaoLeft > 0 ? `<span class="badge cyan">👴 藥老×2 (${yaoLeft}s)</span>` : `<button class="icon-btn" style="padding:2px 7px;font-size:10.5px;" data-act="trigger-adv">📜 感應奇遇</button>`}
       </div>
       <div class="cultivate-orb-box" style="padding:10px 11px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11.5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;gap:4px;flex-wrap:wrap;">
           <span class="badge gold">焚訣 Lv.${s.fenjueLvl}</span>
-          <span style="color:var(--muted);font-family:var(--mono);">+${fmtNum(rate)} 鬥氣/次</span>
-          <button class="icon-btn" data-act="toggle-auto">${s.autoCultivate ? '⏸ 掛機修煉:開' : '▶ 掛機修煉:關'}</button>
+          <span style="color:var(--muted);font-family:var(--mono);">+${fmtNum(rate)}/次</span>
+          <div style="display:flex;gap:4px;margin-left:auto;">
+            <button class="icon-btn" style="padding:3px 6px;font-size:10.5px;${s.autoBreakMinor ? 'border-color:var(--purple);color:var(--purple);' : ''}" data-act="toggle-autobreak">${s.autoBreakMinor ? '⚡連破:開' : '連破:關'}</button>
+            <button class="icon-btn" style="padding:3px 6px;font-size:10.5px;" data-act="toggle-auto">${s.autoCultivate ? '⏸ 掛機:開' : '▶ 掛機:關'}</button>
+          </div>
         </div>
 
         <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px;font-family:var(--mono);">
@@ -375,8 +375,8 @@
         <div class="btn-grid-2">
           <button class="game-btn gold" data-act="cultivate">🔥 聚氣吸納 (+${fmtNum(rate)})</button>
           ${isMinorBreak
-            ? `<button class="game-btn purple" data-act="auto-break">⚡ 一鍵連破小星</button>`
-            : `<button class="game-btn ${canBreak ? 'purple' : ''}" data-act="breakthrough" ${canBreak ? '' : 'disabled'}>⚡ 渡劫突破 (${chance}%)</button>`}
+            ? `<button class="game-btn purple ${qiOverflowGlow ? 'pulse-break' : ''}" data-act="auto-break">⚡ 一鍵連破小星</button>`
+            : `<button class="game-btn ${canBreak ? 'purple' : ''} ${qiOverflowGlow ? 'pulse-break' : ''}" data-act="breakthrough" ${canBreak ? '' : 'disabled'}>⚡ 渡劫突破 (${chance}%)</button>`}
         </div>
         <div class="ret-hub-strip">
           <button class="ret-hub-btn" data-act="open-ret" data-rtab="signin">📅 簽到${rBadges.signin ? '<span class="ret-dot"></span>' : ''}</button>
@@ -1720,6 +1720,10 @@
       showToast(E.evolvePet(actEl.dataset.id).msg);
     } else if (act === 'toggle-auto') {
       s.autoCultivate = !s.autoCultivate;
+      renderAll(s);
+    } else if (act === 'toggle-autobreak') {
+      s.autoBreakMinor = !s.autoBreakMinor;
+      showToast(s.autoBreakMinor ? '⚡ 已開啟自動連破小星（大境界仍由你親手渡劫！）' : '已關閉自動連破小星。');
       renderAll(s);
     } else if (act === 'breakthrough') {
       if (window.DOUPO_MODALS) {
