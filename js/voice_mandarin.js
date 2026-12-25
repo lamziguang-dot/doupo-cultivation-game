@@ -294,26 +294,48 @@ window.DOUPO_VOICE = (() => {
     if (s.includes('雲韻') || s.includes('雲芝') || s.includes('曹穎')) return 'yunyun';
     if (s.includes('雅妃') || s.includes('夭夜')) return 'yafei';
     if (s.includes('納蘭') || s.includes('鳳清兒') || s.includes('花錦')) return 'nalan';
+    // Male arrogant rivals / thugs / fierce bosses -> deep fierce male voice
+    if (s.includes('魂') || s.includes('護法') || s.includes('韓楓') || s.includes('雲山') || s.includes('血宗') || s.includes('魔') || s.includes('慕骨') || s.includes('范凌') || s.includes('冰河谷') || s.includes('摘星') || s.includes('黃泉妖聖') || s.includes('紅名') || s.includes('敵') || s.includes('蕭寧') || s.includes('加列') || s.includes('白幫') || s.includes('藥幫') || s.includes('老生') || s.includes('柳擎') || s.includes('黑角') || s.includes('叛徒')) return 'villain';
     // Male young / protagonist characters -> young male voice
-    if (s.includes('蕭炎') || s.startsWith('你') || s.includes('主角') || s.includes('林修崖') || s.includes('古妖') || s.includes('蕭鼎') || s.includes('蕭厲') || s.includes('蕭家暗衛') || s.includes('求帶') || s.includes('蕭傲天')) return 'xiaoyan';
-    // Male villain / fierce boss characters -> deep fierce male voice
-    if (s.includes('魂') || s.includes('護法') || s.includes('韓楓') || s.includes('雲山') || s.includes('血宗') || s.includes('魔') || s.includes('慕骨') || s.includes('范凌') || s.includes('冰河谷') || s.includes('摘星') || s.includes('黃泉妖聖') || s.includes('紅名') || s.includes('敵')) return 'villain';
+    if (s.includes('蕭炎') || s.startsWith('你') || s.includes('主角') || s.includes('林修崖') || s.includes('古妖') || s.includes('蕭鼎') || s.includes('蕭厲') || s.includes('蕭家暗衛') || s.includes('求帶') || s.includes('蕭傲天') || s.includes('弟子')) return 'xiaoyan';
     // Male elder / grandmaster / merchant characters -> mature elder male voice
-    if (s.includes('藥老') || s.includes('藥塵') || s.includes('蕭戰') || s.includes('海波東') || s.includes('法獁') || s.includes('蘇千') || s.includes('古元') || s.includes('蕭玄') || s.includes('陀舍') || s.includes('玄空子') || s.includes('老者') || s.includes('天機') || s.includes('大管事') || s.includes('老黃牛') || s.includes('鬼市') || s.includes('菩提') || s.includes('淨蓮')) return 'yaolao';
+    if (s.includes('藥老') || s.includes('藥塵') || s.includes('蕭戰') || s.includes('海波東') || s.includes('法獁') || s.includes('蘇千') || s.includes('古元') || s.includes('蕭玄') || s.includes('陀舍') || s.includes('玄空子') || s.includes('老者') || s.includes('天機') || s.includes('大管事') || s.includes('老黃牛') || s.includes('鬼市') || s.includes('菩提') || s.includes('淨蓮') || s.includes('長老')) return 'yaolao';
     return 'narrator';
   }
 
-  // Pick the highest-realism Neural Mandarin (zh-CN / zh-TW) voice available in the browser!
+  function isCantoneseVoice(v) {
+    if (!v) return false;
+    const nm = (v.name || '').toLowerCase();
+    const lang = (v.lang || '').toLowerCase();
+    return (
+      lang.includes('hk') ||
+      lang.includes('yue') ||
+      nm.includes('cantonese') ||
+      nm.includes('hong kong') ||
+      nm.includes('hongkong') ||
+      nm.includes('hiugaai') ||
+      nm.includes('hiumaan') ||
+      nm.includes('wanlung') ||
+      nm.includes('sinji') ||
+      nm.includes('sin-ji') ||
+      nm.includes('粵') ||
+      nm.includes('廣東')
+    );
+  }
+
+  // Pick the highest-realism Neural Mandarin (zh-CN / cmn / zh-TW) voice — STRICTLY excludes Cantonese!
   function pickMandarinVoice(role) {
     const voices = cachedVoices.length ? cachedVoices : loadVoices();
     if (!voices.length) return null;
     const prof = ROLE_PROFILES[role] || ROLE_PROFILES.narrator;
 
     const zh = voices.filter(v => {
+      if (isCantoneseVoice(v)) return false;
       const lang = (v.lang || '').toLowerCase();
-      return (lang.startsWith('zh') && !lang.includes('hk') && !lang.includes('yue')) || lang.includes('cmn');
+      return lang.startsWith('zh-cn') || lang.startsWith('cmn') || lang.startsWith('zh-hans') || lang.startsWith('zh-sg') || lang.startsWith('zh-tw') || lang.startsWith('zh-hant');
     });
-    if (!zh.length) return voices.find(v => (v.lang || '').toLowerCase().startsWith('zh')) || voices[0];
+    // NEVER fall back to a Hong Kong / Cantonese voice; returning null forces utter.lang = 'zh-CN'
+    if (!zh.length) return null;
 
     const scored = zh.map(v => {
       const nm = (v.name || '').toLowerCase();
@@ -535,6 +557,7 @@ window.DOUPO_VOICE = (() => {
         utter.voice = voice;
         utter.lang = voice.lang || 'zh-CN';
       } else {
+        // No non-Cantonese voice exposed by OS/browser yet: strictly force Mandarin locale
         utter.lang = 'zh-CN';
       }
       // Subtle dynamic inflection per sentence ending (! = energetic, ? = lifted, … = gentle slow)
