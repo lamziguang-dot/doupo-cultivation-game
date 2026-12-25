@@ -14,8 +14,14 @@ window.DOUPO_MODALS = (() => {
   let overlayEl = null;
   let activeRaf = null;
   let activeMode = null; // 'theater' | 'battle' | 'tribulation' | 'alchemy' | 'shop'
+  let theaterTimers = [];
   let onToast = (m) => console.log(m);
   let onAfterClose = () => {};
+
+  function clearTheaterTimers() {
+    theaterTimers.forEach(id => { clearTimeout(id); clearInterval(id); });
+    theaterTimers = [];
+  }
 
   // Character Portrait mapping (All unified in Gu Xun'er 3D Donghua aesthetic!)
   const PORTRAITS = {
@@ -63,6 +69,8 @@ window.DOUPO_MODALS = (() => {
 
   function close() {
     if (activeRaf) { cancelAnimationFrame(activeRaf); activeRaf = null; }
+    clearTheaterTimers();
+    document.body.classList.remove('cinema-mode');
     if (window.DOUPO_GACHA_UI) window.DOUPO_GACHA_UI.unmount();
     if (window.DOUPO_VOICE) window.DOUPO_VOICE.stop();
     activeMode = null;
@@ -207,45 +215,157 @@ window.DOUPO_MODALS = (() => {
   }
 
   // ===================================================================
-  // 1. 沉浸式宏偉劇情劇場（主線七卷 & 36 變量任務通用）
+  // 1. 電影感 Visual Novel 劇情推進系統（Letterbox 黑邊 + 雙側立繪明暗切換 +
+  //    effect 鏡頭連動 + 打字機同步音效 + 自動播放 + 劇情回顧）
   // ===================================================================
   function openStoryTheater(cfg) {
-    // cfg: { title, subtitle, cg, script: [{speaker,title,text}], choices: [{label,hint,onPick}] }
+    // cfg: { title, subtitle, cg, bgTint, script: [{speaker,title,text,portrait,side,motion,effect}], choices: [{label,hint,onPick}] }
     close();
     activeMode = 'theater';
+    document.body.classList.add('cinema-mode');
+
     let lineIdx = 0;
+    let autoPlay = false;
+    let showHistory = false;
+    let leftCast = null;   // { portrait, speaker }
+    let rightCast = null;  // { portrait, speaker }
+    let historyLog = [];
+    let isTyping = false;
+    let currentFullText = '';
+
+    function resolveSide(line) {
+      if (line.side === 'left' || line.side === 'right') return line.side;
+      const sp = String(line.speaker || '');
+      if (sp.includes('蕭炎') || sp.startsWith('你') || sp.includes('藥老') || sp.includes('古薰兒') || sp.includes('蕭薰兒') || sp.includes('小醫仙') || sp.includes('蕭戰')) {
+        return 'left';
+      }
+      return 'right';
+    }
+
+    function resolveEffect(line) {
+      if (line.effect) return line.effect;
+      const t = String(line.text || '');
+      if (t.includes('佛怒火蓮') || t.includes('青蓮地心火') || t.includes('隕落心炎') || t.includes('異火')) return 'aura_fire';
+      if (t.includes('天雷') || t.includes('雷雲') || t.includes('閃電')) return 'weather_storm';
+      if (t.includes('金光') || t.includes('帝炎')) return 'flash_gold';
+      return '';
+    }
+
+    function finishTypewriterNow() {
+      clearTheaterTimers();
+      isTyping = false;
+      const txtEl = document.getElementById('vnDialogueText');
+      if (txtEl) txtEl.textContent = currentFullText;
+    }
+
+    function scheduleAutoNext() {
+      if (!autoPlay || activeMode !== 'theater') return;
+      if (lineIdx < cfg.script.length - 1) {
+        const tid = setTimeout(() => {
+          if (activeMode === 'theater' && autoPlay && !showHistory) {
+            lineIdx++;
+            renderTheater();
+          }
+        }, 2300);
+        theaterTimers.push(tid);
+      } else {
+        autoPlay = false;
+        const ab = document.getElementById('btnAutoPlay');
+        if (ab) ab.textContent = '▶ 自動:關';
+      }
+    }
 
     function renderTheater() {
+      clearTheaterTimers();
       const line = cfg.script[lineIdx] || cfg.script[cfg.script.length - 1];
       const atEnd = lineIdx >= cfg.script.length - 1;
       const portrait = line.portrait || resolvePortrait(line.speaker);
       const sceneBg = line.sceneBg || cfg.cg || 'assets/cg_wutan_oath.jpg';
-      const tintStyle = cfg.bgTint ? `background:${cfg.bgTint};` : '';
+      const activeSide = resolveSide(line);
+      const effect = resolveEffect(line);
+      const motion = line.motion || (lineIdx === 0 ? 'slide_in' : '');
+
+      if (activeSide === 'left') leftCast = { portrait, speaker: line.speaker };
+      else rightCast = { portrait, speaker: line.speaker };
+
+      if (!historyLog.some(h => h.idx === lineIdx)) {
+        historyLog.push({ idx: lineIdx, speaker: line.speaker, title: line.title || '', text: line.text });
+      }
+
+      const stageFxCls = [
+        effect === 'shake' ? 'vn-fx-shake' : '',
+        effect === 'aura_fire' ? 'vn-fx-fire' : '',
+        effect === 'weather_storm' ? 'vn-fx-storm' : ''
+      ].filter(Boolean).join(' ');
+
+      const leftCls = [
+        'vn-portrait vn-left',
+        activeSide === 'left' ? 'is-speaking' : 'is-dimmed',
+        activeSide === 'left' && motion ? `vn-mot-${motion}` : ''
+      ].filter(Boolean).join(' ');
+
+      const rightCls = [
+        'vn-portrait vn-right',
+        activeSide === 'right' ? 'is-speaking' : 'is-dimmed',
+        activeSide === 'right' && motion ? `vn-mot-${motion}` : ''
+      ].filter(Boolean).join(' ');
 
       overlayEl.classList.add('open');
       overlayEl.innerHTML = `
-        <div class="cinematic-box">
-          <div class="cg-stage">
+        <div class="vn-letterbox vn-lb-top"></div>
+        <div class="vn-letterbox vn-lb-bot"></div>
+        <div class="cinematic-box vn-cinema-box ${stageFxCls}">
+          <div class="cg-stage vn-stage">
             <img src="${sceneBg}" alt="" class="cg-bg-img" />
-            ${cfg.bgTint ? `<div style="position:absolute;inset:0;pointer-events:none;${tintStyle}"></div>` : ''}
+            ${cfg.bgTint ? `<div style="position:absolute;inset:0;pointer-events:none;background:${cfg.bgTint};"></div>` : ''}
+            ${effect === 'aura_fire' ? '<div class="vn-fire-overlay"></div>' : ''}
+            ${effect === 'flash_gold' ? '<div class="vn-gold-flash"></div>' : ''}
+            ${effect === 'weather_storm' ? '<div class="vn-storm-overlay"></div>' : ''}
             <div class="cg-vignette"></div>
-            <canvas id="theaterFxCanvas" width="440" height="230" class="cg-fx-canvas"></canvas>
+            <canvas id="theaterFxCanvas" width="440" height="245" class="cg-fx-canvas"></canvas>
+
             <div class="cg-top-bar">
               <span class="badge gold">${esc(cfg.subtitle || '沉浸劇情演出')}</span>
-              <button class="icon-btn" id="btnCloseTheater">✕ 暫離</button>
+              <div style="display:flex;gap:4px;">
+                <button class="icon-btn" id="btnAutoPlay" style="${autoPlay ? 'border-color:var(--gold);color:var(--gold);' : ''}">${autoPlay ? '⏸ 自動:開' : '▶ 自動:關'}</button>
+                <button class="icon-btn" id="btnStoryLog">📜 回顧</button>
+                <button class="icon-btn" id="btnCloseTheater">✕ 暫離</button>
+              </div>
             </div>
-            <img src="${portrait}" alt="" class="cg-speaker-portrait" />
+
+            <!-- 雙側角色立繪：說話者高亮放大、非說話者自動壓暗 -->
+            ${leftCast ? `<img src="${leftCast.portrait}" alt="${esc(leftCast.speaker)}" class="${leftCls}" />` : ''}
+            ${rightCast ? `<img src="${rightCast.portrait}" alt="${esc(rightCast.speaker)}" class="${rightCls}" />` : ''}
+
             <div class="cg-title-banner">${esc(cfg.title)}</div>
+
+            ${showHistory ? `
+              <div class="vn-history-drawer">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <strong style="color:var(--gold);font-size:12.5px;">📜 本幕劇情回顧（${historyLog.length} 句）</strong>
+                  <button class="icon-btn" id="btnCloseHistory" style="padding:2px 7px;font-size:10.5px;">✕ 返回</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1;">
+                  ${historyLog.map(h => `
+                    <div style="padding:5px 7px;border-radius:7px;background:rgba(15,20,34,0.85);font-size:11px;line-height:1.45;">
+                      <strong style="color:#fde68a;">${esc(h.speaker)}</strong> <span style="color:#94a3b8;font-size:10px;">${esc(h.title)}</span>
+                      <div style="color:#e2e8f0;margin-top:2px;">${esc(h.text)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
           </div>
 
-          <div class="theater-dialogue-box">
+          <div class="theater-dialogue-box" id="vnDialogueBox">
             <div class="speaker-row">
               <strong style="color:var(--gold);font-size:14px;">${esc(line.speaker)}</strong>
               <span class="badge purple">${esc(line.title || '關鍵人物')}</span>
               <button class="icon-btn" id="btnReplayLine" style="padding:2px 7px;font-size:10.5px;">🔊 重聽</button>
+              ${effect ? `<span class="badge flame" style="font-size:9.5px;">✨ ${esc(effect)}</span>` : ''}
               <span style="margin-left:auto;font-size:11px;color:var(--muted);font-family:var(--mono);">${lineIdx + 1} / ${cfg.script.length}</span>
             </div>
-            <div class="dialogue-text">${esc(line.text)}</div>
+            <div class="dialogue-text" id="vnDialogueText" style="min-height:48px;cursor:pointer;" title="點擊顯示全文或繼續"></div>
 
             ${!atEnd ? `
               <div class="btn-grid-2">
@@ -267,16 +387,66 @@ window.DOUPO_MODALS = (() => {
         </div>
       `;
 
+      // Start synced Typewriter reveal + subtle tick SFX
+      currentFullText = String(line.text || '');
+      isTyping = true;
+      let charPos = 0;
+      const txtEl = document.getElementById('vnDialogueText');
+      const typeInt = setInterval(() => {
+        if (activeMode !== 'theater' || !txtEl) { clearInterval(typeInt); return; }
+        charPos += 2;
+        if (charPos >= currentFullText.length) {
+          txtEl.textContent = currentFullText;
+          isTyping = false;
+          clearInterval(typeInt);
+          scheduleAutoNext();
+        } else {
+          txtEl.textContent = currentFullText.slice(0, charPos);
+          if (charPos % 6 === 0 && window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('type_tick');
+        }
+      }, 36);
+      theaterTimers.push(typeInt);
+
+      if (window.DOUPO_AUDIO && effect === 'flash_gold') window.DOUPO_AUDIO.playSFX('gacha_di');
+      if (window.DOUPO_AUDIO && effect === 'weather_storm') window.DOUPO_AUDIO.playSFX('breakthrough');
+      if (window.DOUPO_VOICE && !showHistory) {
+        window.DOUPO_VOICE.speakText(line.speaker, line.text);
+      }
+
       document.getElementById('btnCloseTheater').onclick = close;
+      document.getElementById('btnAutoPlay').onclick = () => {
+        autoPlay = !autoPlay;
+        const ab = document.getElementById('btnAutoPlay');
+        if (ab) {
+          ab.textContent = autoPlay ? '⏸ 自動:開' : '▶ 自動:關';
+          ab.style.borderColor = autoPlay ? 'var(--gold)' : '';
+          ab.style.color = autoPlay ? 'var(--gold)' : '';
+        }
+        if (autoPlay && !isTyping) scheduleAutoNext();
+      };
+      document.getElementById('btnStoryLog').onclick = () => {
+        showHistory = !showHistory;
+        renderTheater();
+      };
+      const bCloseH = document.getElementById('btnCloseHistory');
+      if (bCloseH) bCloseH.onclick = () => { showHistory = false; renderTheater(); };
+
       const btnReplay = document.getElementById('btnReplayLine');
       if (btnReplay) btnReplay.onclick = () => {
         if (window.DOUPO_VOICE) window.DOUPO_VOICE.speakText(line.speaker, line.text);
       };
-      if (window.DOUPO_VOICE) {
-        window.DOUPO_VOICE.speakText(line.speaker, line.text);
+
+      if (txtEl) {
+        txtEl.onclick = () => {
+          if (isTyping) { finishTypewriterNow(); scheduleAutoNext(); }
+          else if (!atEnd) { lineIdx++; renderTheater(); }
+        };
       }
       const btnNext = document.getElementById('btnNextLine');
-      if (btnNext) btnNext.onclick = () => { lineIdx++; renderTheater(); };
+      if (btnNext) btnNext.onclick = () => {
+        if (isTyping) { finishTypewriterNow(); }
+        else { lineIdx++; renderTheater(); }
+      };
       const btnSkip = document.getElementById('btnSkipScript');
       if (btnSkip) btnSkip.onclick = () => { lineIdx = cfg.script.length - 1; renderTheater(); };
 
@@ -288,32 +458,50 @@ window.DOUPO_MODALS = (() => {
         };
       });
 
-      startTheaterEmbers();
+      startTheaterEmbers(effect);
     }
 
-    function startTheaterEmbers() {
+    function startTheaterEmbers(effect) {
       if (activeRaf) cancelAnimationFrame(activeRaf);
       const cv = document.getElementById('theaterFxCanvas');
       if (!cv) return;
       const c = cv.getContext('2d');
-      const embers = Array.from({ length: 28 }, () => ({
+      const cnt = effect === 'aura_fire' ? 48 : 26;
+      const embers = Array.from({ length: cnt }, () => ({
         x: Math.random() * 440,
-        y: Math.random() * 230,
-        vy: -0.4 - Math.random() * 0.9,
-        vx: (Math.random() - 0.5) * 0.4,
-        r: 1.2 + Math.random() * 2.4,
-        col: Math.random() < 0.5 ? '#f5c451' : '#38bdf8'
+        y: Math.random() * 245,
+        vy: effect === 'aura_fire' ? (-1.2 - Math.random() * 1.8) : (-0.4 - Math.random() * 0.9),
+        vx: (Math.random() - 0.5) * (effect === 'aura_fire' ? 1.1 : 0.4),
+        r: 1.2 + Math.random() * (effect === 'aura_fire' ? 3.2 : 2.2),
+        col: effect === 'aura_fire'
+          ? (Math.random() < 0.55 ? '#34d399' : '#fb923c')
+          : effect === 'weather_storm' ? '#bae6fd'
+          : (Math.random() < 0.5 ? '#f5c451' : '#38bdf8')
       }));
+      let boltLife = effect === 'weather_storm' ? 1.0 : 0;
       const tick = () => {
         if (activeMode !== 'theater') return;
-        c.clearRect(0, 0, 440, 230);
+        c.clearRect(0, 0, 440, 245);
         embers.forEach(p => {
           p.x += p.vx; p.y += p.vy;
-          if (p.y < -5) { p.y = 235; p.x = Math.random() * 440; }
+          if (p.y < -5) { p.y = 250; p.x = Math.random() * 440; }
           c.fillStyle = p.col;
-          c.globalAlpha = 0.72;
+          c.globalAlpha = 0.78;
           c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
         });
+        if (effect === 'weather_storm') {
+          if (Math.random() < 0.035) boltLife = 1.0;
+          if (boltLife > 0.05) {
+            c.save();
+            c.globalAlpha = boltLife * 0.85;
+            c.strokeStyle = '#e0f2fe';
+            c.lineWidth = 2.6;
+            const bx = 120 + Math.random() * 200;
+            c.beginPath(); c.moveTo(bx, 0); c.lineTo(bx - 18, 70); c.lineTo(bx + 14, 130); c.lineTo(bx - 6, 200); c.stroke();
+            c.restore();
+            boltLife *= 0.82;
+          }
+        }
         c.globalAlpha = 1;
         activeRaf = requestAnimationFrame(tick);
       };

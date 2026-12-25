@@ -2237,3 +2237,124 @@ html, body {
   color: #fde68a;
   border-color: rgba(245, 196, 81, 0.55);
 }
+
+
+/* =====================================================================
+   電影感 Visual Novel 劇情演出系統（Letterbox 黑邊 + 雙側立繪明暗 + 鏡頭特效）
+   ===================================================================== */
+body.cinema-mode .desktop-stage {
+  opacity: 0.22;
+  filter: blur(2px) saturate(0.7);
+  transition: opacity 0.35s ease, filter 0.35s ease;
+}
+.vn-letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 34px;
+  background: #020308;
+  z-index: 10020;
+  pointer-events: none;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.92);
+  animation: vnLetterboxIn 0.32s ease-out forwards;
+}
+.vn-lb-top { top: 0; border-bottom: 1px solid rgba(245, 196, 81, 0.28); }
+.vn-lb-bot { bottom: 0; border-top: 1px solid rgba(245, 196, 81, 0.28); }
+
+.vn-stage {
+  height: 245px !important;
+  overflow: hidden;
+}
+.vn-portrait {
+  position: absolute;
+  bottom: 0;
+  height: 196px;
+  width: 136px;
+  object-fit: cover;
+  object-position: top center;
+  z-index: 3;
+  border-radius: 14px 14px 0 0;
+  mask-image: linear-gradient(to top, transparent 0%, rgba(0,0,0,0.95) 22%, #000 100%);
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0,0,0,0.95) 22%, #000 100%);
+  transition: transform 0.28s ease, filter 0.28s ease, opacity 0.28s ease;
+  pointer-events: none;
+}
+.vn-left  { left: 10px; }
+.vn-right { right: 10px; }
+.vn-portrait.is-speaking {
+  filter: brightness(1.08) drop-shadow(0 0 14px rgba(245, 196, 81, 0.55));
+  transform: scale(1.06) translateY(-3px);
+  z-index: 4;
+  opacity: 1;
+}
+.vn-portrait.is-dimmed {
+  filter: brightness(0.42) saturate(0.68);
+  transform: scale(0.94);
+  z-index: 2;
+  opacity: 0.85;
+}
+.vn-mot-slide_in { animation: vnSlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+.vn-mot-shock    { animation: vnShock 0.38s ease; }
+.vn-mot-lunge    { animation: vnLunge 0.32s ease; }
+
+/* 劇本 effect 鏡頭與環境特效 */
+.vn-fx-shake { animation: vnCinemaShake 0.42s ease; }
+.vn-fire-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 80%, rgba(52, 211, 153, 0.32), rgba(251, 113, 56, 0.24) 55%, rgba(0,0,0,0));
+  mix-blend-mode: screen;
+  animation: vnFirePulse 1.6s ease-in-out infinite;
+}
+.vn-gold-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.92), rgba(245, 158, 11, 0.45) 55%, transparent);
+  animation: vnGoldFlash 0.65s ease-out forwards;
+}
+.vn-storm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.72), rgba(30, 27, 75, 0.32));
+}
+.vn-history-drawer {
+  position: absolute;
+  inset: 38px 10px 8px;
+  z-index: 8;
+  background: rgba(6, 9, 18, 0.94);
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  border-radius: 12px;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  backdrop-filter: blur(8px);
+}
+
+@keyframes vnLetterboxIn { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes vnSlideIn { from { opacity: 0; transform: translateY(22px) scale(0.96); } to { opacity: 1; transform: translateY(-3px) scale(1.06); } }
+@keyframes vnShock {
+  0%, 100% { transform: scale(1.06) translate(0, -3px); }
+  25% { transform: scale(1.06) translate(-6px, -6px); }
+  50% { transform: scale(1.06) translate(6px, -1px); }
+  75% { transform: scale(1.06) translate(-4px, -4px); }
+}
+@keyframes vnLunge {
+  0% { transform: scale(1.02) translateY(4px); }
+  50% { transform: scale(1.13) translateY(-8px); }
+  100% { transform: scale(1.06) translateY(-3px); }
+}
+@keyframes vnCinemaShake {
+  0%, 100% { transform: translate(0, 0); }
+  18% { transform: translate(-7px, 4px); }
+  36% { transform: translate(7px, -4px); }
+  54% { transform: translate(-5px, -3px); }
+  72% { transform: translate(5px, 3px); }
+}
+@keyframes vnFirePulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+@keyframes vnGoldFlash { 0% { opacity: 1; } 100% { opacity: 0; } }

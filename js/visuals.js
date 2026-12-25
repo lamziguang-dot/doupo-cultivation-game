@@ -42,6 +42,19 @@ window.DOUPO_VISUALS = (() => {
       yunlan: '',
       jianan: '',
       zhongzhou: ''
+    },
+    // ★ 三層景深透明 PNG 替換接口（遠景／中景／前景霧氣；留空則由高效能 Canvas 動態繪製）
+    parallaxLayers: {
+      far: '',   // 例：'assets/bg_far_sky.png'（0.25x 視差位移）
+      mid: '',   // 例：'assets/bg_mid_sect.png'（0.65x 視差位移）
+      fore: ''   // 例：'assets/bg_fore_mist.png'（1.25x 前景遮罩位移）
+    },
+    // ★ 透明背景 PNG 分層 / Spine / Live2D 角色外部替換接口
+    characterRig: {
+      bodyPng: '',    // 透明底角色素體 PNG
+      weaponPng: '',  // 透明底背後武器 PNG
+      wingsPng: '',   // 透明底鬥氣化翼 PNG
+      adapter: null   // 可注入自訂 Spine / Live2D render(ctx, x, y, w, h, now, state) 函式
     }
   };
 
@@ -114,10 +127,44 @@ window.DOUPO_VISUALS = (() => {
   const floatTexts = [];
   const auctionBubbles = [];
   const plazaWalkers = [];
+  const shockwaves = []; // Expanding Qi / Breakthrough shockwave rings
   let screenShake = 0;
   let thunderFlash = 0;
   let furnaceState = { mode: 'idle', timer: 0 };
   let auctionHammer = 0;
+
+  // Interactive 3-Layer Micro-Parallax State (Mouse + Mobile Gyro + Smooth Idle Drift)
+  const parallax = { tx: 0, ty: 0, x: 0, y: 0, bound: false };
+  // Protagonist Behavioral Feedback Animation State (charge glow / recoil hit-flash)
+  const heroAction = { chargeGlow: 0, hitFlash: 0, recoilX: 0 };
+  // Lightweight 3D orbital spirit particles (12 motes alternating behind & in front of character)
+  const orbitMotes = Array.from({ length: 12 }, (_, i) => ({
+    angle: (i / 12) * Math.PI * 2,
+    yOff: -55 + (i % 5) * 26,
+    rx: 56 + (i % 3) * 14,
+    ry: 13 + (i % 2) * 5,
+    sp: (i % 2 === 0 ? 1 : -1) * (0.0011 + (i % 4) * 0.00025),
+    r: 1.8 + (i % 3) * 0.85
+  }));
+
+  function bindParallaxInputs() {
+    if (parallax.bound) return;
+    parallax.bound = true;
+    window.addEventListener('pointermove', (ev) => {
+      const nx = (ev.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (ev.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      parallax.tx = Math.max(-1, Math.min(1, nx));
+      parallax.ty = Math.max(-1, Math.min(1, ny));
+    }, { passive: true });
+    if (window.DeviceOrientationEvent) {
+      window.addEventListener('deviceorientation', (ev) => {
+        if (typeof ev.gamma === 'number' && typeof ev.beta === 'number') {
+          parallax.tx = Math.max(-1, Math.min(1, ev.gamma / 30));
+          parallax.ty = Math.max(-1, Math.min(1, (ev.beta - 45) / 30));
+        }
+      }, { passive: true });
+    }
+  }
 
   function init(canvasEl) {
     canvas = canvasEl;
@@ -145,6 +192,7 @@ window.DOUPO_VISUALS = (() => {
     }
 
     if (!rafId) {
+      bindParallaxInputs();
       const loop = (now) => { render(now); rafId = requestAnimationFrame(loop); };
       rafId = requestAnimationFrame(loop);
     }
@@ -157,6 +205,8 @@ window.DOUPO_VISUALS = (() => {
 
   function triggerFX(type, payload = {}) {
     if (type === 'cultivate') {
+      heroAction.chargeGlow = 1.0;
+      shockwaves.push({ x: W * 0.5, y: 122, r: 16, maxR: 112, col: '#f5c451', life: 1.0 });
       const cols = ['#f5c451', '#fb7138', '#38bdf8', '#34d399'];
       for (let i = 0; i < 16; i++) {
         const ang = Math.random() * Math.PI * 2;
@@ -174,7 +224,14 @@ window.DOUPO_VISUALS = (() => {
       if (payload.text) {
         floatTexts.push({ x: W * 0.5 + (Math.random() - 0.5) * 44, y: 66, text: payload.text, col: '#fde68a', life: 1.0 });
       }
+    } else if (type === 'hit') {
+      heroAction.hitFlash = 1.0;
+      heroAction.recoilX = -14;
+      screenShake = 8;
     } else if (type === 'breakthrough') {
+      heroAction.chargeGlow = 1.3;
+      shockwaves.push({ x: W * 0.5, y: 122, r: 12, maxR: 155, col: payload.ok ? '#fef08a' : '#f87171', life: 1.0 });
+      if (!payload.ok) { heroAction.hitFlash = 1.0; heroAction.recoilX = -12; }
       screenShake = payload.ok ? 12 : 8;
       thunderFlash = payload.ok ? 1.0 : 0.65;
       const col = payload.ok ? '#f5c451' : '#f87171';
@@ -302,24 +359,56 @@ window.DOUPO_VISUALS = (() => {
     } = opts;
 
     const bob = Math.sin(now / 450 + phase) * bobAmp;
+    const breathY = 1 + Math.sin(now / 720 + phase) * 0.015; // Natural chest breathing expansion
+    const breathX = 1 - Math.sin(now / 720 + phase) * 0.008;
     const sway = Math.sin(now / 540 + phase) * 5;
+    const isHero = Boolean(opts.isHero);
+    const drawX = x + (isHero ? heroAction.recoilX : 0);
 
     c.save();
     c.globalAlpha = alpha;
 
-    // ─── LAYER 1: [異火環繞光環] ───
-    if (aura) {
-      drawMagicCircle(c, x, y + h * 0.44, w * 0.66, 14, now / 1800, aura.c1, aura.c2);
-    }
-    const glowCol = flames.length && window.DOUPO_LORE
+    // ─── LAYER 0: [地面光影投射]（隨境界／異火變化之立體地面投影）───
+    const floorGlowCol = flames.length && window.DOUPO_LORE
       ? (window.DOUPO_LORE.FLAMES.find(f => f.id === flames[0])?.color || (robe ? robe.c2 : '#f5c451'))
       : (robe ? robe.c2 : (tint || '#f5c451'));
-    const bgAura = c.createRadialGradient(x, y + bob, w * 0.08, x, y + bob, Math.max(w, h) * 0.58);
-    bgAura.addColorStop(0, glowCol + '60');
+    c.save();
+    const shGrad = c.createRadialGradient(drawX, y + h * 0.45, 4, drawX, y + h * 0.45, w * 0.58);
+    shGrad.addColorStop(0, 'rgba(0,0,0,0.68)');
+    shGrad.addColorStop(0.55, floorGlowCol + '36');
+    shGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = shGrad;
+    c.beginPath(); c.ellipse(drawX, y + h * 0.45, w * 0.58, 13, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+
+    // ─── LAYER 1: [異火環繞光環 + 3D 後層軌道粒子] ───
+    if (aura) {
+      drawMagicCircle(c, drawX, y + h * 0.44, w * 0.66, 14, now / 1800, aura.c1, aura.c2);
+    }
+    const glowCol = floorGlowCol;
+    const chargeBoost = isHero && heroAction.chargeGlow > 0.02 ? heroAction.chargeGlow : 0;
+    const bgAura = c.createRadialGradient(drawX, y + bob, w * 0.08, drawX, y + bob, Math.max(w, h) * (0.58 + chargeBoost * 0.22));
+    bgAura.addColorStop(0, glowCol + (chargeBoost > 0.1 ? '99' : '60'));
     bgAura.addColorStop(0.6, (aura ? aura.c1 : glowCol) + '22');
     bgAura.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = bgAura;
-    c.beginPath(); c.arc(x, y + bob, Math.max(w, h) * 0.58, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(drawX, y + bob, Math.max(w, h) * (0.58 + chargeBoost * 0.22), 0, Math.PI * 2); c.fill();
+
+    // Back-side 3D orbiting spirit particles (behind hero body!)
+    if (isHero) {
+      orbitMotes.forEach(m => {
+        const ang = m.angle + now * m.sp;
+        if (Math.sin(ang) < 0) {
+          const px = drawX + Math.cos(ang) * m.rx;
+          const py = y + m.yOff + Math.sin(ang) * m.ry + bob * 0.5;
+          c.save();
+          c.globalAlpha = 0.42;
+          c.fillStyle = floorGlowCol;
+          c.beginPath(); c.arc(px, py, m.r * 0.72, 0, Math.PI * 2); c.fill();
+          c.restore();
+        }
+      });
+    }
 
     // Orbiting Heavenly Flame ring (back-side arcs rendered under wings & body)
     if (flames && flames.length > 0) {
@@ -328,25 +417,35 @@ window.DOUPO_VISUALS = (() => {
         if (!fObj) return;
         const ang = now / 860 + (idx / flames.length) * Math.PI * 2;
         if (Math.sin(ang) < 0) {
-          drawFlameLotus(c, x + Math.cos(ang) * (w * 0.55), y + bob + Math.sin(ang) * (h * 0.22), 7.2, fObj.color, now + idx * 260);
+          drawFlameLotus(c, drawX + Math.cos(ang) * (w * 0.55), y + bob + Math.sin(ang) * (h * 0.22), 7.2, fObj.color, now + idx * 260);
         }
       });
     }
 
-    // ─── LAYER 2: [鬥氣化翼（精緻 3D 翅膀立繪 screen 無縫融合 ＋ 雙龍神環）] ───
+    // ─── LAYER 2: [鬥氣化翼（獨立懸浮節奏 ＋ 流光殘影）] ───
     if (back) {
+      const wingBob = Math.sin(now / 360 + phase + 0.8) * (bobAmp * 1.45);
       c.save();
-      c.translate(x, y - h * 0.10 + bob);
+      c.translate(drawX, y - h * 0.10 + wingBob);
       const wingImg = IMGS.eq_wings;
       if (wingImg && wingImg.complete && wingImg.naturalWidth > 0) {
-        const wingScaleX = 1 + Math.sin(now / 260) * 0.055;
-        const wingScaleY = 1 - Math.sin(now / 260) * 0.03;
+        const wingScaleX = 1 + Math.sin(now / 260) * 0.065;
+        const wingScaleY = 1 - Math.sin(now / 260) * 0.035;
+        const ww = w * 1.95;
+        const wh = w * 1.65;
+        // Subtle luminous afterimage ghost of wings
+        c.save();
+        c.globalAlpha = 0.24;
+        c.scale(wingScaleX * 1.05, wingScaleY * 1.03);
+        c.globalCompositeOperation = 'screen';
+        if (back.hueShift) c.filter = `hue-rotate(${back.hueShift}deg) blur(2px)`;
+        c.drawImage(wingImg, -ww / 2, -wh * 0.56 + 3, ww, wh);
+        c.restore();
+        // Main crisp wings
         c.save();
         c.scale(wingScaleX, wingScaleY);
         c.globalCompositeOperation = 'screen';
         if (back.hueShift) c.filter = `hue-rotate(${back.hueShift}deg) saturate(1.18) brightness(1.08)`;
-        const ww = w * 1.95;
-        const wh = w * 1.65;
         c.drawImage(wingImg, -ww / 2, -wh * 0.56, ww, wh);
         c.restore();
       }
@@ -368,15 +467,22 @@ window.DOUPO_VISUALS = (() => {
       c.restore();
     }
 
-    // ─── LAYER 3: [角色素體＋真實換裝仙袍立繪]（自動切換玄黑勁裝／白金煉藥袍／青蓮碧仙袍！） ───
+    // ─── LAYER 3: [角色素體＋自然呼吸微動]（支援外部 Spine / Live2D Adapter 優先接管）───
     const resolvedKey = (imgKey === 'xiaoyan' && robe && robe.modelKey && FEATHERED[robe.modelKey])
       ? robe.modelKey
       : imgKey;
     const sprite = FEATHERED[resolvedKey] || FEATHERED[imgKey];
     c.save();
-    c.translate(x, y + bob);
-    if (flip) c.scale(-1, 1);
-    if (sprite) {
+    c.translate(drawX, y + bob);
+    c.scale((flip ? -1 : 1) * breathX, breathY);
+    if (isHero && CUSTOM_ASSET_URLS.characterRig.adapter) {
+      CUSTOM_ASSET_URLS.characterRig.adapter(c, 0, 0, w, h, now);
+    } else if (sprite) {
+      if (isHero && heroAction.hitFlash > 0.05) {
+        c.filter = `sepia(0.8) hue-rotate(-50deg) saturate(3) brightness(${(1 + heroAction.hitFlash * 0.4).toFixed(2)})`;
+      } else if (chargeBoost > 0.08) {
+        c.filter = `brightness(${(1 + chargeBoost * 0.25).toFixed(2)}) drop-shadow(0 0 8px ${floorGlowCol})`;
+      }
       c.drawImage(sprite, -w / 2, -h / 2, w, h);
     } else {
       const raw = IMGS[resolvedKey] || IMGS[imgKey];
@@ -445,6 +551,24 @@ window.DOUPO_VISUALS = (() => {
       c.restore();
     }
 
+    // Front-side 3D orbiting spirit particles (passes IN FRONT of hero body!)
+    if (isHero) {
+      orbitMotes.forEach(m => {
+        const ang = m.angle + now * m.sp;
+        if (Math.sin(ang) >= 0) {
+          const px = drawX + Math.cos(ang) * m.rx;
+          const py = y + m.yOff + Math.sin(ang) * m.ry + bob * 0.5;
+          c.save();
+          c.globalAlpha = 0.88;
+          c.fillStyle = '#fef08a';
+          c.shadowColor = floorGlowCol;
+          c.shadowBlur = 7;
+          c.beginPath(); c.arc(px, py, m.r * 1.15, 0, Math.PI * 2); c.fill();
+          c.restore();
+        }
+      });
+    }
+
     // Front-side orbiting Heavenly Flames
     if (flames && flames.length > 0) {
       flames.forEach((fid, idx) => {
@@ -452,7 +576,7 @@ window.DOUPO_VISUALS = (() => {
         if (!fObj) return;
         const ang = now / 860 + (idx / flames.length) * Math.PI * 2;
         if (Math.sin(ang) >= 0) {
-          drawFlameLotus(c, x + Math.cos(ang) * (w * 0.55), y + bob + Math.sin(ang) * (h * 0.22), 7.6, fObj.color, now + idx * 260);
+          drawFlameLotus(c, drawX + Math.cos(ang) * (w * 0.55), y + bob + Math.sin(ang) * (h * 0.22), 7.6, fObj.color, now + idx * 260);
         }
       });
     }
@@ -510,13 +634,33 @@ window.DOUPO_VISUALS = (() => {
     const ext = window.DOUPO_EXT_DATA;
     const region = ext ? ext.getRegionByRealm(s.realm) : { id: 'wutan', name: '烏坦城・蕭家', sky1: '#140c18', sky2: '#291522', particle: 'ember' };
     const tideActive = Boolean(s.energyTide && s.energyTide.active && Date.now() < s.energyTide.endsAt);
+    const inFever = Boolean(s.feverUntil && Date.now() < s.feverUntil);
+    const isNight = (s.shichenIdx <= 2 || s.shichenIdx >= 10);
 
-    // Smooth 3-minute atmospheric light cycle + region sky gradient
+    // Smooth interactive micro-parallax + gentle idle camera breathing
+    const idleX = Math.sin(now / 3800) * 0.28;
+    const idleY = Math.cos(now / 4600) * 0.18;
+    parallax.x += ((parallax.tx + idleX) - parallax.x) * 0.06;
+    parallax.y += ((parallax.ty + idleY) - parallax.y) * 0.06;
+    const farX = parallax.x * 5,  farY = parallax.y * 3;
+    const midX = parallax.x * 13, midY = parallax.y * 6;
+    const foreX = parallax.x * 22, foreY = parallax.y * 9;
+
+    // Decay hero action feedback cleanly
+    if (heroAction.chargeGlow > 0.01) heroAction.chargeGlow *= 0.92;
+    if (heroAction.hitFlash > 0.01) heroAction.hitFlash *= 0.88;
+    if (Math.abs(heroAction.recoilX) > 0.2) heroAction.recoilX *= 0.84; else heroAction.recoilX = 0;
+
+    // ─── DEPTH LAYER 1: 遠景層（天穹、日夜色溫、日月星辰、遠山）───
     const sky = c.createLinearGradient(0, 0, 0, H);
-    if (tideActive) {
+    if (tideActive || inFever) {
       sky.addColorStop(0, '#3b0a14');
       sky.addColorStop(0.55, '#4c1d09');
       sky.addColorStop(1, '#090712');
+    } else if (isNight) {
+      sky.addColorStop(0, '#070a18');
+      sky.addColorStop(0.62, region.sky2);
+      sky.addColorStop(1, '#05070e');
     } else {
       sky.addColorStop(0, region.sky1);
       sky.addColorStop(0.62, region.sky2);
@@ -524,33 +668,51 @@ window.DOUPO_VISUALS = (() => {
     }
     c.fillStyle = sky; c.fillRect(0, 0, W, H);
 
-    // Subtle 3-minute breathing skylight glow
-    const lightPulse = 0.08 + 0.07 * Math.sin((now / 180000) * Math.PI * 2);
-    const sunG = c.createRadialGradient(W * 0.5, 22, 8, W * 0.5, 65, 220);
-    sunG.addColorStop(0, tideActive ? 'rgba(251,146,60,0.42)' : `rgba(245,196,81,${lightPulse.toFixed(3)})`);
-    sunG.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = sunG; c.fillRect(0, 0, W, H);
-
-    // Region-specific subtle silhouette scenery (non-intrusive!)
+    // Volumetric God Rays (丁達爾斜射光束 — 隨日夜／異火／潮汐變換色溫)
     c.save();
-    c.fillStyle = 'rgba(5, 7, 14, 0.45)';
+    c.globalCompositeOperation = 'screen';
+    const rayCol = (tideActive || inFever)
+      ? 'rgba(251, 146, 60, 0.14)'
+      : isNight ? 'rgba(125, 211, 252, 0.09)' : 'rgba(254, 240, 138, 0.11)';
+    for (let r = 0; r < 3; r++) {
+      const rx = 80 + r * 135 + Math.sin(now / 3200 + r) * 18 + farX;
+      const rg = c.createLinearGradient(rx, 0, rx - 40, H);
+      rg.addColorStop(0, rayCol);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = rg;
+      c.beginPath();
+      c.moveTo(rx - 14, 0);
+      c.lineTo(rx + 36, 0);
+      c.lineTo(rx - 10, H);
+      c.lineTo(rx - 78, H);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+
+    // Far Moon / Sun with far parallax
+    c.fillStyle = isNight ? 'rgba(186, 230, 253, 0.16)' : 'rgba(254, 243, 199, 0.18)';
+    c.beginPath(); c.arc(386 + farX, 38 + farY, 26, 0, Math.PI * 2); c.fill();
+    c.fillStyle = isNight ? '#e0f2fe' : '#fef3c7';
+    c.beginPath(); c.arc(386 + farX, 38 + farY, 12, 0, Math.PI * 2); c.fill();
+
+    // ─── DEPTH LAYER 2: 中景層（宗門／沙漠／雲海／煉氣塔剪影，0.65× 視差位移）───
+    c.save();
+    c.translate(midX, midY);
+    c.fillStyle = 'rgba(5, 7, 14, 0.52)';
     if (region.id === 'desert') {
-      c.beginPath(); c.moveTo(0, H); c.quadraticCurveTo(110, 152, 230, 184); c.quadraticCurveTo(340, 146, W, 178); c.lineTo(W, H); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(-24, H + 12); c.quadraticCurveTo(110, 148, 230, 184); c.quadraticCurveTo(340, 144, W + 24, 178); c.lineTo(W + 24, H + 12); c.closePath(); c.fill();
     } else if (region.id === 'yunlan') {
-      c.fillStyle = 'rgba(186, 230, 253, 0.09)';
+      c.fillStyle = 'rgba(186, 230, 253, 0.11)';
       for (let k = 0; k < 5; k++) {
         c.beginPath(); c.ellipse(((k * 115 + now * 0.012) % (W + 120)) - 60, 178 + (k % 2) * 14, 72, 16, 0, 0, Math.PI * 2); c.fill();
       }
     } else if (region.id === 'jianan') {
-      c.fillRect(W * 0.14, 76, 24, 150); c.fillRect(W * 0.82, 84, 22, 142);
+      c.fillRect(W * 0.14, 76, 24, 160); c.fillRect(W * 0.82, 84, 22, 152);
     } else {
-      c.beginPath(); c.moveTo(0, H); c.lineTo(75, 148); c.lineTo(155, 182); c.lineTo(295, 144); c.lineTo(390, 176); c.lineTo(W, 142); c.lineTo(W, H); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(-24, H + 12); c.lineTo(75, 146); c.lineTo(155, 182); c.lineTo(295, 142); c.lineTo(390, 176); c.lineTo(W + 24, 140); c.lineTo(W + 24, H + 12); c.closePath(); c.fill();
     }
     c.restore();
-
-    // Moon & stars
-    c.fillStyle = 'rgba(254, 243, 199, 0.14)'; c.beginPath(); c.arc(386, 38, 24, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#fef3c7'; c.beginPath(); c.arc(386, 38, 12, 0, Math.PI * 2); c.fill();
 
     // Lightweight Region Ambient Particles (火星 / 螢火 / 風沙 / 雲霧 / 心炎 / 星輝)
     regionParticles.forEach(p => {
@@ -620,10 +782,11 @@ window.DOUPO_VISUALS = (() => {
       });
     }
 
-    // Main Protagonist — 5-Layer FRAMELESS High-Res 3D 蕭炎 + ALL Equipped Wardrobe Layers!
+    // Main Protagonist — 5-Layer FRAMELESS High-Res 3D 蕭炎 + 2.5D Breathing / 3D Orbiting Particles!
     const look = getPlayerLook(s);
     const rObj = window.DOUPO_LORE.REALMS[s.realm];
-    drawSeamlessModel(c, 'xiaoyan', W / 2, 116, 126, 186, now, {
+    drawSeamlessModel(c, 'xiaoyan', W / 2 + midX * 0.35, 116 + midY * 0.25, 126, 186, now, {
+      isHero: true,
       robe: look.robe,
       head: look.head,
       weapon: look.weapon,
@@ -634,7 +797,35 @@ window.DOUPO_VISUALS = (() => {
     });
 
     // Flying Spirit Pet orbiting beside protagonist
-    drawActivePet(c, s, W / 2 - 68, 76, now);
+    drawActivePet(c, s, W / 2 - 68 + midX * 0.45, 76 + midY * 0.3, now);
+
+    // Expanding Qi / Breakthrough Shockwave Rings
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.r += (sw.maxR - sw.r) * 0.16;
+      sw.life -= 0.045;
+      if (sw.life <= 0) { shockwaves.splice(i, 1); continue; }
+      c.save();
+      c.globalAlpha = sw.life * 0.85;
+      c.strokeStyle = sw.col;
+      c.lineWidth = 2.6 * sw.life;
+      c.beginPath(); c.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); c.stroke();
+      c.restore();
+    }
+
+    // ─── DEPTH LAYER 3: 前景遮罩層（低透明度飄動雲霧與前景環境光暈，1.25× 視差位移）───
+    c.save();
+    c.globalAlpha = tideActive || inFever ? 0.22 : 0.14;
+    for (let m = 0; m < 3; m++) {
+      const mx = ((m * 180 + now * 0.018) % (W + 180)) - 90 + foreX;
+      const my = H - 16 + (m % 2) * 8 + foreY * 0.4;
+      const mg = c.createRadialGradient(mx, my, 8, mx, my, 95);
+      mg.addColorStop(0, (tideActive || inFever) ? '#fb923c' : '#94a3b8');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = mg;
+      c.beginPath(); c.ellipse(mx, my, 95, 28, 0, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
 
     // Top-left interactive hint & Top-right live Continent Region / Energy Tide pill
     c.fillStyle = 'rgba(8,11,20,0.72)';

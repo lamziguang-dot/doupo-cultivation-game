@@ -340,6 +340,8 @@ window.DOUPO_AUDIO = (() => {
     } else if (kind === 'gavel') {
       playTone(660, 0.12, 'triangle', 0.22, 0.005);
       setTimeout(() => playTone(880, 0.2, 'sine', 0.18, 0.005), 80);
+    } else if (kind === 'type_tick') {
+      playTone(860 + Math.random() * 140, 0.028, 'sine', 0.045, 0.002);
     } else if (kind === 'gacha') {
       [440, 554.37, 659.25, 880].forEach((f, idx) =>
         setTimeout(() => playTone(f, 0.45, 'triangle', 0.16, 0.01), idx * 80)

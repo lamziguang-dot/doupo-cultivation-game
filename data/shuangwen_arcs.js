@@ -24,10 +24,10 @@ window.DOUPO_ARCS = (() => {
           stageLabel: '烏坦城・蕭家廣場',
           provocation: 85,
           script: [
-            { speaker: '蕭寧', title: '蕭家堂兄', portrait: 'assets/char_yaolao.jpg', text: '「哈哈，鬥之氣三段？族裡養了你三年，真是連條看門狗都不如！這塊靈地還是乖乖讓給本少爺吧！」' },
-            { speaker: '古薰兒', title: '古族千金', portrait: 'assets/xuner_cg.jpg', text: '「（眼神驟冷，金光微閃）蕭寧，你再多說一句試試看。」' },
-            { speaker: '藥老', title: '戒中大宗師', portrait: 'assets/char_yaolao.jpg', text: '「小娃娃，別讓女娃搶了風頭！催動老夫教你的【八極崩】，一掌讓他知道什麼叫天高地厚！」' },
-            { speaker: '蕭炎', title: '覺醒少年', portrait: 'assets/char_xiaoyan.jpg', text: '「三十年河東，三十年河西——今日這筆帳，當場連本帶利還給你！」' }
+            { speaker: '蕭寧', title: '蕭家堂兄', portrait: 'assets/char_yaolao.jpg', side: 'right', motion: 'slide_in', text: '「哈哈，鬥之氣三段？族裡養了你三年，真是連條看門狗都不如！這塊靈地還是乖乖讓給本少爺吧！」' },
+            { speaker: '古薰兒', title: '古族千金', portrait: 'assets/xuner_cg.jpg', side: 'left', motion: 'slide_in', effect: 'flash_gold', text: '「（眼神驟冷，金光微閃）蕭寧，你再多說一句試試看。」' },
+            { speaker: '藥老', title: '戒中大宗師', portrait: 'assets/char_yaolao.jpg', side: 'left', effect: 'aura_fire', text: '「小娃娃，別讓女娃搶了風頭！催動老夫教你的【八極崩】，一掌讓他知道什麼叫天高地厚！」' },
+            { speaker: '蕭炎', title: '覺醒少年', portrait: 'assets/char_xiaoyan.jpg', side: 'left', motion: 'lunge', effect: 'shake', text: '「三十年河東，三十年河西——今日這筆帳，當場連本帶利還給你！」' }
           ],
           battle: { name: '囂張堂兄・蕭寧', cg: 'assets/cg_wutan_oath.jpg', powerMult: 0.58 },
           reward: { xianyu: 60, gold: 800, fame: 25 },
