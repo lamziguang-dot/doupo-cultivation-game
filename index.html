@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>鬥破：一念分歧錄 — 修仙手遊模擬（120 活人假帳號・多槽存檔）</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="toast-box" id="toastBox"></div>
+  <input type="file" id="saveImportInput" accept=".json,application/json" hidden />
+  <input type="file" id="avatarUploadInput" accept="image/*" hidden />
+
+  <div class="desktop-stage">
+    <!-- Mobile Portrait Shell -->
+    <main class="phone-shell">
+      <!-- Upgraded AAA Mobile Top HUD -->
+      <header class="hud-top">
+        <div class="hud-row-1">
+          <div class="player-badge" data-act="open-profile" title="點擊更換自訂頭像（支援本機上傳）或修改道號">
+            <div class="avatar-ring" id="hudAvatarWrap">
+              <span id="hudAvatar">蕭</span>
+              <span class="avatar-cam-dot">📷</span>
+              <span class="avatar-vip-tag" id="hudVipTag">V0</span>
+            </div>
+            <div class="player-id-col">
+              <div class="player-name">
+                <span id="hudName">蕭炎（天命）</span>
+                <span class="realm-tag" id="hudRealm">鬥之氣 3星</span>
+              </div>
+              <div class="player-power-line" id="hudPowerLine">戰力 0</div>
+            </div>
+          </div>
+          <div class="hud-btns">
+            <button class="icon-btn svg-btn" id="btnBgmToggle" data-act="toggle-bgm" title="背景音樂開關">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input type="range" id="bgmVolSlider" class="vol-slider" min="0" max="100" value="42" title="調整音樂與廣東話語音音量" />
+            <button class="icon-btn svg-btn voice-on" id="btnVoiceToggle" data-act="toggle-voice" title="普通話全角色情感配音開關（點左上頭像可進語音工作室）">語</button>
+            <button class="icon-btn vip-btn" data-act="open-shop" title="仙玉商場、100套即時試穿換裝與十連抽卡">💎 商城</button>
+            <button class="icon-btn svg-btn" data-act="open-vars" title="查看全部 55+ 聯動變量">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            </button>
+            <button class="icon-btn svg-btn" data-act="open-saves" title="6 存檔槽（1 自動＋5 手動）與匯出匯入">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-sub-bar" id="hudSub">第1日 辰時｜靈氣平穩｜烏坦城・蕭家</div>
+
+        <div class="res-strip">
+          <div class="res-pill"><span class="res-lbl">💰金幣</span><strong id="resGold">500</strong></div>
+          <div class="res-pill"><span class="res-lbl">💎仙玉</span><strong id="resXianyu" style="color:#38bdf8;">120</strong></div>
+          <div class="res-pill"><span class="res-lbl">🌿靈藥</span><strong id="resHerb" style="color:#34d399;">10</strong></div>
+          <div class="res-pill"><span class="res-lbl">📜殘圖</span><strong id="resMap" style="color:#c084fc;">1</strong></div>
+        </div>
+      </header>
+
+      <!-- Live World Announcement Ticker -->
+      <div class="ticker-bar" id="tickerBar" title="點擊進入世界頻道">
+        <span>📢</span>
+        <span id="tickerText" style="overflow:hidden;text-overflow:ellipsis;">【全服公告】歡迎來到一區・烏坦城，120 位道友在線修煉中！</span>
+      </div>
+
+      <!-- Live 60fps 2D Character & Multi-Scene Animation Stage -->
+      <div class="live-scene-wrap" id="liveSceneWrap" title="點擊修煉聚氣或互動">
+        <canvas id="sceneCanvas"></canvas>
+      </div>
+
+      <!-- Main Screen Viewport -->
+      <section class="screen-body" id="screenBody"></section>
+
+      <!-- Bottom Classic NPC Typewriter Dialogue Dock -->
+      <div class="npc-dialogue-dock" id="npcDialogueDock"></div>
+
+      <!-- Classic Mobile 5-Tab Bottom Navigation -->
+      <nav class="bottom-nav">
+        <button class="nav-item active" data-tab="cultivate">
+          <span class="nav-ic">🔥</span>
+          <span>洞府</span>
+          <span class="red-dot" id="dotCultivate" style="display:none;">破</span>
+        </button>
+        <button class="nav-item" data-tab="story">
+          <span class="nav-ic">📜</span>
+          <span>歷練</span>
+          <span class="red-dot" id="dotStory" style="display:none;">主</span>
+        </button>
+        <button class="nav-item" data-tab="flame">
+          <span class="nav-ic">⚗️</span>
+          <span>異火丹道</span>
+        </button>
+        <button class="nav-item" data-tab="social">
+          <span class="nav-ic">💬</span>
+          <span>江湖120人</span>
+          <span class="red-dot" id="dotSocial" style="display:none;">1</span>
+        </button>
+        <button class="nav-item" data-tab="world">
+          <span class="nav-ic">🏛️</span>
+          <span>拍賣勢力</span>
+        </button>
+      </nav>
+    </main>
+
+    <!-- Desktop Wide-Screen Companion Monitor -->
+    <aside class="side-panel">
+      <div class="side-header">
+        <span>🦋 世界線與修煉日誌</span>
+        <span class="badge jade" id="sideOnlineCount">96 / 120 假人在線</span>
+      </div>
+      <div class="side-body">
+        <div>
+          <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:6px;">已觸發蝴蝶效應旗標</div>
+          <div id="sideFlags" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:12px;font-weight:800;color:var(--cyan);">即時事件日誌</div>
+          <div id="sideLogs" style="display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal Backdrop -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-box" id="modalBox"></div>
+  </div>
+
+  <!-- Translucent Ancient Parchment Scroll Adventure Modal -->
+  <div class="parchment-backdrop" id="parchmentBackdrop"></div>
+
+  <!-- Immersive Cinematic Backdrop (Story Theater / Battle Arena / Tribulation / Alchemy / VIP Shop) -->
+  <div class="cinematic-backdrop" id="cinematicBackdrop"></div>
+
+  <script src="data/lore.js"></script>
+  <script src="data/quests.js"></script>
+  <script src="data/wardrobe.js"></script>
+  <script src="data/pets.js"></script>
+  <script src="data/bots.js"></script>
+  <script src="data/market_npc.js"></script>
+  <script src="data/world_npcs.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/voice_mandarin.js"></script>
+  <script src="js/pet_art.js"></script>
+  <script src="js/visuals.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/scenes_modal.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
