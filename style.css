@@ -2074,3 +2074,68 @@ html, body {
   place-items: center;
   border: 1px solid #fef08a;
 }
+
+
+/* 洞府置頂「主線推進導引條」與七卷史詩畫卷路線圖 */
+.story-guide-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(20, 18, 36, 0.92), rgba(10, 14, 26, 0.95));
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+.story-guide-bar.is-ready {
+  border-color: #f5c451;
+  background: linear-gradient(135deg, rgba(64, 38, 14, 0.72), rgba(24, 16, 36, 0.95));
+  box-shadow: 0 0 14px rgba(245, 196, 81, 0.28);
+}
+.story-roadmap {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.rm-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border-radius: 9px;
+  background: rgba(12, 16, 28, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #94a3b8;
+  font-family: inherit;
+  cursor: default;
+}
+.rm-node.done {
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #34d399;
+  cursor: pointer;
+}
+.rm-node.done:hover {
+  background: rgba(16, 185, 129, 0.14);
+}
+.rm-node.cur {
+  border-color: #f5c451;
+  background: rgba(245, 196, 81, 0.14);
+  color: #fef08a;
+}
+.rm-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  border: 1px solid currentColor;
+}
+.rm-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}

@@ -329,8 +329,30 @@
     const yaoLeft = s.yaolaoBoostUntil && nowMs < s.yaolaoBoostUntil ? Math.ceil((s.yaolaoBoostUntil - nowMs) / 1000) : 0;
     const region = window.DOUPO_EXT_DATA ? window.DOUPO_EXT_DATA.getRegionByRealm(s.realm) : { name: '烏坦城・蕭家' };
 
+    // Pinned Main Story Guide Card in Cave
+    const curCh = L.MAIN_CHAPTERS[s.chapterIdx];
+    let storyGuideHtml = '';
+    if (curCh) {
+      const chReady = s.realm >= curCh.reqRealm;
+      const reqRealmName = L.REALMS[curCh.reqRealm].name;
+      storyGuideHtml = `
+        <div class="story-guide-bar ${chReady ? 'is-ready' : ''}">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:10px;color:${chReady ? '#fef08a' : '#94a3b8'};font-weight:800;">
+              📖 主線推進（${s.chapterIdx + 1}/${L.MAIN_CHAPTERS.length}）${chReady ? '・✨ 可立即演繹！' : `・需突破至【${reqRealmName}】`}
+            </div>
+            <div style="font-size:11.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(curCh.title)}</div>
+          </div>
+          <button class="game-btn ${chReady ? 'gold' : ''}" style="padding:5px 9px;font-size:11px;flex-shrink:0;" data-act="${chReady ? 'open-main-theater' : 'goto-story-main'}">
+            ${chReady ? '🎬 演繹本章' : '查看路線'}
+          </button>
+        </div>
+      `;
+    }
+
     return `
       ${suddenHtml}
+      ${storyGuideHtml}
       <div class="tide-banner">
         <span>${tideActive ? `🔥 <strong>${esc(s.energyTide.name)}</strong> 爆發中（修煉 ×1.5｜剩 ${tideCd}）` : `📍 地域：<strong>${esc(region.name)}</strong>｜能量潮汐倒數 ${tideCd}`}</span>
         ${yaoLeft > 0 ? `<span class="badge cyan">👴 藥老×2 (${yaoLeft}s)</span>` : `<button class="icon-btn" style="padding:2px 7px;font-size:10.5px;" data-act="trigger-adv">📜 感應奇遇</button>`}
@@ -422,19 +444,68 @@
 
     let body = '';
     if (uiState.storySub === 'main') {
-      const ch = L.MAIN_CHAPTERS[s.chapterIdx];
+      const chapters = L.MAIN_CHAPTERS;
+      const doneCount = Math.min(s.chapterIdx, chapters.length);
+      const arcPct = Math.round((doneCount / chapters.length) * 100);
+      const ch = chapters[s.chapterIdx];
+
+      const roadmapHtml = `
+        <div class="panel-card" style="padding:10px 11px;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-bottom:6px;">
+            <strong style="color:var(--gold);">📜 七卷史詩畫卷（${doneCount}/${chapters.length} 已通關）</strong>
+            <span style="font-family:var(--mono);color:var(--cyan);font-size:11px;">進度 ${arcPct}%</span>
+          </div>
+          <div class="progress-track" style="margin-bottom:8px;height:6px;"><div class="progress-fill" style="width:${arcPct}%;"></div></div>
+          <div class="story-roadmap">
+            ${chapters.map((item, idx) => {
+              const isDone = idx < s.chapterIdx;
+              const isCur = idx === s.chapterIdx;
+              const reqNm = L.REALMS[item.reqRealm].name;
+              const shortT = (item.title.split('・')[1] || item.title).split('：')[0];
+              return `
+                <button class="rm-node ${isDone ? 'done' : isCur ? 'cur' : 'locked'}" data-act="${isDone ? 'replay-chapter' : 'noop'}" data-idx="${idx}" title="${esc(item.title)}（需${reqNm}）${isDone ? ' — 點擊重播過場' : ''}">
+                  <span class="rm-dot">${isDone ? '✓' : idx + 1}</span>
+                  <span class="rm-lbl">${esc(shortT.slice(0, 3))}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${doneCount > 0 ? '<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:5px;">💡 點擊已通關的綠色卷軸節點，可隨時重播章節過場與配音！</div>' : ''}
+        </div>
+      `;
+
+      const flagLabels = {
+        wutanRoute: { oath: '烏坦城：立下【三年之約】正史逆襲線', merchant: '烏坦城：敲走丹藥資源【商道算計線】', stealth: '烏坦城：低調喚醒藥老【隱世苟王線】' },
+        beastRoute: { save_both: '魔獸山脈：雙救小醫仙與雲芝【紅顏暗結線】', plunder: '魔獸山脈：獨吞紫靈晶【狠辣奪寶線】', poison_alchemy: '魔獸山脈：以毒入丹【毒丹雙絕線】' },
+        desertRoute: { snatch_flame: '大漠：奪青蓮地心火與吞天蟒', ally_medusa: '大漠：結盟美杜莎女王改寫歷史', betray_snake: '大漠：聯手古河橫掃聖城' },
+        yunlanRoute: { destroy: '雲嵐山：雙色火蓮重創山門', reform: '雲嵐山：揭穿雲山助雲韻掌權', devour_hun: '雲嵐山：生吞魂殿護法殘魂' },
+        jiananRoute: { take_yunluo: '迦南：強行吞噬隕落心炎', kill_hanfeng: '迦南：手刃叛徒藥皇韓楓', black_overlord: '迦南：橫掃黑角域稱霸一方' },
+        zhongzhouRoute: { champion_rescue: '中州：丹會奪魁並救出藥老', ancient_blood: '中州：天墓蕭玄換血傳承', infiltrate_hun: '中州：孤身潛入魂殿總壇' }
+      };
+      const chronEntries = Object.entries(s.flags || {})
+        .filter(([k, v]) => flagLabels[k] && flagLabels[k][v])
+        .map(([k, v]) => flagLabels[k][v]);
+      const chronicleHtml = chronEntries.length ? `
+        <div class="panel-card" style="padding:9px 11px;margin-top:8px;">
+          <div style="font-size:11.5px;font-weight:800;color:#c084fc;margin-bottom:5px;">🦋 已寫下的蝴蝶效應編年史</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            ${chronEntries.map(line => `<div style="font-size:11px;color:#e2e8f0;padding:4px 7px;border-left:2px solid #c084fc;background:rgba(192,132,252,0.08);border-radius:0 6px 6px 0;">${esc(line)}</div>`).join('')}
+          </div>
+        </div>
+      ` : '';
+
       if (!ch) {
-        body = `
+        body = roadmapHtml + `
           <div class="panel-card gold-border">
             <div class="sec-title" style="color:var(--gold);margin-bottom:6px;">🏆 主線七卷已全數通關！</div>
             <div class="story-text">你已走完從烏坦城到古帝洞府的傳奇征途！你可以繼續探索支線、收集全 12 種異火、與 120 位假人爭奪榜首，或在「存檔管理」中開啟新輪迴解鎖其他蝴蝶效應結局！</div>
             <button class="game-btn gold" style="width:100%;" data-act="open-saves">💾 開啟存檔槽 / 新輪迴</button>
           </div>
-        `;
+        ` + chronicleHtml;
       } else {
         const reqR = L.REALMS[ch.reqRealm];
         const unlocked = s.realm >= ch.reqRealm;
-        body = `
+        body = roadmapHtml + `
           <div class="panel-card gold-border">
             <div class="sec-head">
               <div class="sec-title" style="color:var(--gold);">${esc(ch.title)}</div>
@@ -442,7 +513,12 @@
             </div>
             <div style="font-size:11.5px;color:var(--cyan);margin-bottom:8px;">📍 ${esc(ch.location)}</div>
             <div class="story-text">${esc(ch.desc)}</div>
-            ${!unlocked ? `<div class="badge danger" style="display:block;text-align:center;padding:7px;margin-bottom:8px;">目前境界不足（尚需突破至【${reqR.name}】方可推進本章）</div>` : `
+            ${!unlocked ? `
+              <div class="badge danger" style="display:block;text-align:center;padding:7px;margin-bottom:8px;">目前境界不足（尚需突破至【${reqR.name}】方可推進本章）</div>
+              <button class="game-btn purple" style="width:100%;margin-bottom:9px;padding:9px;" data-act="goto-cultivate">
+                🔥 立即前往洞府聚氣／連破突破 ▶
+              </button>
+            ` : `
               <button class="game-btn gold" style="width:100%;margin-bottom:9px;padding:10px;font-size:13.5px;" data-act="open-main-theater">
                 🎬 進入宏偉 CG 沉浸劇場（多輪精細對白＋命運分歧）
               </button>
@@ -456,7 +532,7 @@
               `).join('')}
             </div>
           </div>
-        `;
+        ` + chronicleHtml;
       }
     } else if (uiState.storySub === 'side') {
       const allVQs = window.DOUPO_QUESTS ? window.DOUPO_QUESTS.VARIABLE_QUESTS : [];
@@ -1692,6 +1768,17 @@
           }))
         });
       }
+    } else if (act === 'goto-story-main') {
+      uiState.tab = 'story'; uiState.storySub = 'main'; renderAll(s);
+    } else if (act === 'goto-cultivate') {
+      uiState.tab = 'cultivate'; renderAll(s);
+    } else if (act === 'replay-chapter') {
+      const idx = Number(actEl.dataset.idx);
+      if (window.DOUPO_MODALS && L.MAIN_CHAPTERS[idx]) {
+        window.DOUPO_MODALS.openChapterTransition('chapter', idx);
+      }
+    } else if (act === 'noop') {
+      return;
     } else if (act === 'quest-cat') {
       uiState.questCat = actEl.dataset.val;
       renderAll(s);
