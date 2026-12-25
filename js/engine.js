@@ -119,6 +119,14 @@ window.DOUPO_ENGINE = (() => {
       worldNpcLastNewsMs: Date.now(),
       worldNpcNextMoveMs: Date.now() + 180000 + Math.floor(Math.random() * 120000),
 
+      // 3f. 對標修仙手遊留存核心（離線收益 / 七日簽到 / 每日懸賞 / 天焚煉氣塔 / 成就）
+      lastOnlineAt: Date.now(),
+      pendingOfflineReward: null,
+      signin: { day: 0, lastDate: '' },
+      daily: { date: '', progress: {}, claimed: {}, chestsClaimed: [] },
+      tower: { bestFloor: 0, sweepDate: '' },
+      achievementsClaimed: [],
+
       // 4. Factions & Companions
       factions: { xiao: 35, mitel: 10, yunlan: 0, jianan: 0, danta: 0, gu: 15 },
       companions: { xuner: 30, medusa: 0, yixian: 0, yunyun: 0 },
@@ -287,6 +295,15 @@ window.DOUPO_ENGINE = (() => {
     }
     if (typeof s.worldNpcLastNewsMs !== 'number') s.worldNpcLastNewsMs = Date.now();
     if (typeof s.worldNpcNextMoveMs !== 'number') s.worldNpcNextMoveMs = Date.now() + 210000;
+    if (typeof s.lastOnlineAt !== 'number') s.lastOnlineAt = Date.now();
+    if (s.pendingOfflineReward === undefined) s.pendingOfflineReward = null;
+    if (!s.signin || typeof s.signin !== 'object') s.signin = { day: 0, lastDate: '' };
+    if (!s.daily || typeof s.daily !== 'object') s.daily = { date: '', progress: {}, claimed: {}, chestsClaimed: [] };
+    if (!s.daily.progress) s.daily.progress = {};
+    if (!s.daily.claimed) s.daily.claimed = {};
+    if (!Array.isArray(s.daily.chestsClaimed)) s.daily.chestsClaimed = [];
+    if (!s.tower || typeof s.tower !== 'object') s.tower = { bestFloor: 0, sweepDate: '' };
+    if (!Array.isArray(s.achievementsClaimed)) s.achievementsClaimed = [];
     return s;
   }
 
@@ -360,6 +377,10 @@ window.DOUPO_ENGINE = (() => {
     if (fx.cores) s.cores = Math.max(0, s.cores + fx.cores);
     if (fx.herbs) s.herbs = Math.max(0, s.herbs + fx.herbs);
     if (fx.flameMaps) s.flameMaps = Math.max(0, s.flameMaps + fx.flameMaps);
+    if (fx.flameShards) {
+      if (!s.bag) s.bag = { flame_shard: 0 };
+      s.bag.flame_shard = Math.max(0, (s.bag.flame_shard || 0) + fx.flameShards);
+    }
     if (fx.soul) s.soul = Math.max(1, s.soul + fx.soul);
     if (fx.body) s.body = Math.max(1, s.body + fx.body);
     if (fx.fame) s.fame += fx.fame;
@@ -411,6 +432,7 @@ window.DOUPO_ENGINE = (() => {
   function cultivateManual() {
     const gain = getCultivateRate(state);
     state.qi += gain;
+    bumpDailyTask('d_cult', 1);
     if (Math.random() < 0.08) state.mindDemon = Math.min(100, state.mindDemon + 1);
     advanceTime(0.25);
     notify();
@@ -418,9 +440,10 @@ window.DOUPO_ENGINE = (() => {
   }
 
   function calmMind() {
+    if (state.mindDemon <= 0) return { ok: false, msg: '當前心境澄明無塵（心魔 0%），無需消耗體力壓制！' };
     if (state.stamina < 8) return { ok: false, msg: '體力不足，請先休養或服用築基靈液。' };
     state.stamina -= 8;
-    const drop = 14 + Math.floor(state.soul * 0.08);
+    const drop = Math.min(state.mindDemon, 14 + Math.floor(state.soul * 0.08));
     state.mindDemon = Math.max(0, state.mindDemon - drop);
     state.soul += 4;
     addLog(state, `靜心吐納清靈，心魔下降 ${drop} 點，靈魂力 +4。`);
@@ -430,12 +453,39 @@ window.DOUPO_ENGINE = (() => {
   }
 
   function restRestore() {
+    if (state.stamina >= state.maxStamina && state.mindDemon <= 0) {
+      return { ok: false, msg: '目前精力充沛、心境無塵，無需閉關休養！' };
+    }
     state.stamina = state.maxStamina;
     state.mindDemon = Math.max(0, state.mindDemon - 6);
     advanceTime(3);
     addLog(state, '在洞府中調息養神，體力完全恢復！');
     notify();
     return { ok: true, msg: '體力已完全恢復！' };
+  }
+
+  function autoBreakMinorStars() {
+    const r = window.DOUPO_LORE.REALMS[state.realm];
+    if (!r) return { ok: false, msg: '境界異常。' };
+    if (state.star >= r.maxStar) {
+      return { ok: false, msg: `已達【${r.name} ${r.maxStar}星】巔峰，請點擊「渡劫突破」迎戰大境界天劫！` };
+    }
+    let gained = 0;
+    while (state.star < r.maxStar && state.qi >= state.qiNeed) {
+      state.qi -= state.qiNeed;
+      state.star++;
+      gained++;
+      recalcQiNeed(state);
+    }
+    if (gained === 0) return { ok: false, msg: '鬥氣尚未蓄滿，請繼續聚氣修煉。' };
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_xuan');
+    if (window.DOUPO_VISUALS) window.DOUPO_VISUALS.triggerFX('breakthrough', { ok: true });
+    const msg = `⚡ 連破 ${gained} 星！晉升至【${r.name} ${state.star}星】${state.star >= r.maxStar ? '（已達巔峰，可迎戰大境界天劫！）' : ''}`;
+    addLog(state, msg);
+    addJournal(msg, state);
+    saveToSlot(AUTO_SLOT, '連破存檔');
+    notify();
+    return { ok: true, gained, msg };
   }
 
   function getBreakthroughChance(s = state) {
@@ -769,6 +819,7 @@ window.DOUPO_ENGINE = (() => {
     if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('coin');
     const msg = `👗 購得【${it.name}】！已永久生效收集加成（戰力 +${it.power.toLocaleString()}）並立即幻化穿戴！`;
     addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '換裝存檔');
     notify();
     return { ok: true, msg };
   }
@@ -777,6 +828,7 @@ window.DOUPO_ENGINE = (() => {
     const it = window.DOUPO_WARDROBE.ITEMS.find(x => x.id === itemId);
     if (!it || !state.ownedOutfits.includes(itemId)) return { ok: false, msg: '尚未擁有此時裝。' };
     state.equipped[it.slot] = itemId;
+    saveToSlot(AUTO_SLOT, '幻化存檔');
     notify();
     return { ok: true, msg: `✨ 已換裝【${it.name}】！` };
   }
@@ -888,6 +940,7 @@ window.DOUPO_ENGINE = (() => {
         state.alchemyRank++;
       }
       const msg = doubleCrit ? `⚡ 紫霄丹雷降世！完美火候引動丹紋一次成丹【${p.name} ×2】！` : `成丹成功！獲得【${p.name} ×1】。`;
+      bumpDailyTask('d_alchemy', 1);
       addLog(state, msg);
       notify();
       return { ok: true, doubleCrit, msg };
@@ -1160,6 +1213,7 @@ window.DOUPO_ENGINE = (() => {
       triggerBotReactions({ type: 'player_story' }, 3);
     }
     addLog(state, `異火天機閣 ${count} 連祈願：抽得 ${results.slice(0, 3).map(r => r.name).join('、')}${count > 3 ? ' 等 ' + count + ' 件至寶' : ''}！`);
+    bumpDailyTask('d_gacha', 1);
     saveToSlot(AUTO_SLOT, '抽卡自動存檔');
     notify();
     return {
@@ -1239,6 +1293,7 @@ window.DOUPO_ENGINE = (() => {
     a.highestBidder = state.playerName;
     a.highestIsPlayer = true;
     a.roundsLeft--;
+    bumpDailyTask('d_market', 1);
     a.bidLog.unshift(`你舉牌出價 ${nextBid} 金幣！`);
 
     // A wealthy or merchant bot may counter-bid!
@@ -1543,6 +1598,7 @@ window.DOUPO_ENGINE = (() => {
   let tickCounter = 0;
   function gameTick() {
     if (!state) return;
+    state.lastOnlineAt = Date.now();
     tickCounter++;
 
     // 1. Auto-cultivation gain + Passive Pet perks
@@ -1662,7 +1718,7 @@ window.DOUPO_ENGINE = (() => {
         state.energyTide.name = state.energyTide.name === '天焚煉氣塔爆發' ? '天地能量潮汐' : '天焚煉氣塔爆發';
         state.energyTide.endsAt = nowMs + 45000;
         pushSystemChat(state, `【天地異象】${state.energyTide.name}降臨！45 秒內修煉速度 ×1.5 倍！`);
-        addJournal(`🌊 觸發【${state.energyTide.name}】，天地靈氣沸騰（修煉速度 ×1.5）！`, state);
+        addLog(state, `🌊 觸發【${state.energyTide.name}】，45 秒內修煉速度 ×1.5！`);
         if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('flame_event');
       }
     }
@@ -1766,6 +1822,7 @@ window.DOUPO_ENGINE = (() => {
     const line = lines[Math.floor(Math.random() * lines.length)];
     if (window.DOUPO_VOICE) window.DOUPO_VOICE.speakText(npc.voiceRole || npcId, line);
     const msg = `💬 拜訪【${npc.name}】：${line}（好感 +5、靈魂 +6）`;
+    bumpDailyTask('d_social', 1);
     addLog(state, msg);
     notify();
     return { ok: true, line, msg };
@@ -1896,6 +1953,7 @@ window.DOUPO_ENGINE = (() => {
 
     state.gold -= item.price;
     state.market.bought[itemId] = boughtCount + 1;
+    bumpDailyTask('d_market', 1);
 
     let msg = '';
     if (item.bagType === 'pill') {
@@ -2089,6 +2147,208 @@ window.DOUPO_ENGINE = (() => {
     }
   }
 
+  // ==========================================================
+  // 離線閉關收益 / 七日簽到 / 每日懸賞 / 天焚煉氣塔 / 鬥帝成就
+  // ==========================================================
+  function getTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function ensureDailyReset(s = state) {
+    if (!s) return;
+    const today = getTodayKey();
+    if (!s.daily || s.daily.date !== today) {
+      s.daily = { date: today, progress: {}, claimed: {}, chestsClaimed: [] };
+    }
+    if (!s.signin) s.signin = { day: 0, lastDate: '' };
+    if (!s.tower) s.tower = { bestFloor: 0, sweepDate: '' };
+    if (!Array.isArray(s.achievementsClaimed)) s.achievementsClaimed = [];
+  }
+
+  function bumpDailyTask(taskId, amount = 1) {
+    if (!state) return;
+    ensureDailyReset(state);
+    state.daily.progress[taskId] = (state.daily.progress[taskId] || 0) + amount;
+  }
+
+  function getDailyActivityPts(s = state) {
+    ensureDailyReset(s);
+    const R = window.DOUPO_RETENTION;
+    if (!R) return 0;
+    return R.DAILY_TASKS.reduce((sum, t) => sum + (s.daily.claimed[t.id] ? t.act : 0), 0);
+  }
+
+  function canClaimSignin(s = state) {
+    ensureDailyReset(s);
+    return s.signin.lastDate !== getTodayKey();
+  }
+
+  function claimSignin() {
+    ensureDailyReset(state);
+    const today = getTodayKey();
+    if (state.signin.lastDate === today) return { ok: false, msg: '今日已完成飛升簽到，明日再來吧！' };
+    const nextDay = (state.signin.day % 7) + 1;
+    const reward = window.DOUPO_RETENTION.SIGNIN_REWARDS.find(x => x.day === nextDay);
+    if (!reward) return { ok: false, msg: '簽到獎勵讀取異常。' };
+    state.signin.day = nextDay;
+    state.signin.lastDate = today;
+    applyEffects(state, reward.fx);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('coin');
+    const msg = `📅 七日簽到第 ${nextDay} 日【${reward.title}】：${reward.desc}`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '簽到存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function claimDailyTask(taskId) {
+    ensureDailyReset(state);
+    const task = window.DOUPO_RETENTION.DAILY_TASKS.find(x => x.id === taskId);
+    if (!task) return { ok: false, msg: '找不到此懸賞任務。' };
+    if (state.daily.claimed[taskId]) return { ok: false, msg: '此懸賞獎勵已領取。' };
+    const cur = state.daily.progress[taskId] || 0;
+    if (cur < task.target) return { ok: false, msg: `進度未滿（${cur}/${task.target}），${task.hint}` };
+    state.daily.claimed[taskId] = true;
+    applyEffects(state, task.reward);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('coin');
+    const msg = `🎯 完成每日懸賞【${task.title}】，活躍度 +${task.act}！`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '懸賞存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function claimDailyChest(pts) {
+    ensureDailyReset(state);
+    const chest = window.DOUPO_RETENTION.DAILY_CHESTS.find(x => x.pts === pts);
+    if (!chest) return { ok: false, msg: '找不到此寶箱。' };
+    if (state.daily.chestsClaimed.includes(pts)) return { ok: false, msg: '此活躍寶箱已領取。' };
+    const curPts = getDailyActivityPts(state);
+    if (curPts < pts) return { ok: false, msg: `活躍度不足（${curPts}/${pts}）。` };
+    state.daily.chestsClaimed.push(pts);
+    applyEffects(state, chest.fx);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_di');
+    const msg = `🎁 開啟【${chest.label}】寶箱：${chest.desc}！`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '寶箱存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function claimAchievement(achId) {
+    ensureDailyReset(state);
+    const ach = window.DOUPO_RETENTION.ACHIEVEMENTS.find(x => x.id === achId);
+    if (!ach) return { ok: false, msg: '找不到此成就。' };
+    if (state.achievementsClaimed.includes(achId)) return { ok: false, msg: '此成就已領獎。' };
+    if (!ach.check(state)) return { ok: false, msg: `尚未達成：${ach.desc}` };
+    state.achievementsClaimed.push(achId);
+    applyEffects(state, ach.fx);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_tian');
+    const msg = `🏆 達成道果成就【${ach.title}】，獎勵已收入納戒！`;
+    addLog(state, msg);
+    addJournal(msg, state);
+    saveToSlot(AUTO_SLOT, '成就存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function recordTowerWin(floor) {
+    ensureDailyReset(state);
+    const spec = window.DOUPO_RETENTION.getTowerFloorSpec(floor);
+    const isFirst = floor > (state.tower.bestFloor || 0);
+    if (isFirst) state.tower.bestFloor = floor;
+    const mult = isFirst ? 1.0 : 0.4;
+    const goldGain = Math.round(spec.rewardGold * mult);
+    const xyGain = Math.round(spec.rewardXianyu * mult);
+    state.gold += goldGain;
+    state.xianyu += xyGain;
+    if (isFirst) {
+      state.cores += spec.rewardCores;
+      if (spec.rewardShards > 0) {
+        if (!state.bag) state.bag = { flame_shard: 0 };
+        state.bag.flame_shard = (state.bag.flame_shard || 0) + spec.rewardShards;
+      }
+    }
+    bumpDailyTask('d_battle', 1);
+    const msg = isFirst
+      ? `🗼 首通天焚煉氣塔第 ${floor} 層！仙玉 +${xyGain}・金幣 +${goldGain.toLocaleString()}・魔核 +${spec.rewardCores}${spec.rewardShards ? `・異火碎片 +${spec.rewardShards}` : ''}`
+      : `🗼 再度擊破第 ${floor} 層，獲得歷練獎：仙玉 +${xyGain}・金幣 +${goldGain.toLocaleString()}`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '煉氣塔存檔');
+    notify();
+    return { ok: true, isFirst, msg };
+  }
+
+  function sweepTower() {
+    ensureDailyReset(state);
+    const today = getTodayKey();
+    const best = state.tower.bestFloor || 0;
+    if (best < 1) return { ok: false, msg: '需至少首通第 1 層後才可開啟一鍵掃蕩！' };
+    if (state.tower.sweepDate === today) return { ok: false, msg: '今日已掃蕩過天焚煉氣塔，明日再來吧！' };
+    state.tower.sweepDate = today;
+    const goldGain = best * 380 + 300;
+    const xyGain = best * 12 + 30;
+    const shardGain = Math.max(1, Math.floor(best / 3));
+    state.gold += goldGain;
+    state.xianyu += xyGain;
+    if (!state.bag) state.bag = { flame_shard: 0 };
+    state.bag.flame_shard = (state.bag.flame_shard || 0) + shardGain;
+    bumpDailyTask('d_battle', 1);
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('coin');
+    const msg = `⚡ 一鍵掃蕩【第 1～${best} 層】：金幣 +${goldGain.toLocaleString()}・仙玉 +${xyGain}・異火碎片 +${shardGain}！`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '掃蕩存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function computeOfflineReward(s) {
+    if (!s || !s.autoCultivate || s.activeEnding) return null;
+    const now = Date.now();
+    const last = s.lastOnlineAt || now;
+    const elapsedSec = Math.floor((now - last) / 1000);
+    if (elapsedSec < 60) return null;
+    const cappedSec = Math.min(43200, elapsedSec);
+    const effTicks = Math.floor(cappedSec / 2.2) * 0.55;
+    const qiGain = Math.max(30, Math.round(getCultivateRate(s) * 0.45 * effTicks * 0.16));
+    const goldGain = Math.max(60, Math.round((cappedSec / 60) * (18 + s.realm * 14)));
+    const herbsGain = Math.max(1, Math.min(60, Math.floor(cappedSec / 240)));
+    const xianyuGain = Math.max(5, Math.min(180, Math.floor(cappedSec / 180) * 3));
+    return { elapsedSec: cappedSec, qi: qiGain, gold: goldGain, herbs: herbsGain, xianyu: xianyuGain };
+  }
+
+  function claimOfflineReward() {
+    if (!state || !state.pendingOfflineReward) return { ok: false, msg: '目前沒有待領取的離線收益。' };
+    const rw = state.pendingOfflineReward;
+    state.qi += rw.qi;
+    state.gold += rw.gold;
+    state.herbs += rw.herbs;
+    state.xianyu += rw.xianyu;
+    state.pendingOfflineReward = null;
+    state.lastOnlineAt = Date.now();
+    if (window.DOUPO_AUDIO) window.DOUPO_AUDIO.playSFX('gacha_xuan');
+    const mins = Math.max(1, Math.floor(rw.elapsedSec / 60));
+    const msg = `🧘 閉關 ${mins} 分鐘歸來：鬥氣 +${rw.qi.toLocaleString()}・金幣 +${rw.gold.toLocaleString()}・靈藥 +${rw.herbs}・仙玉 +${rw.xianyu}！`;
+    addLog(state, msg);
+    saveToSlot(AUTO_SLOT, '離線收益存檔');
+    notify();
+    return { ok: true, msg };
+  }
+
+  function getRetentionBadges(s = state) {
+    ensureDailyReset(s);
+    const R = window.DOUPO_RETENTION;
+    if (!R) return { signin: false, daily: 0, tower: false, ach: 0 };
+    const signin = canClaimSignin(s);
+    const taskReady = R.DAILY_TASKS.filter(t => !s.daily.claimed[t.id] && (s.daily.progress[t.id] || 0) >= t.target).length;
+    const pts = getDailyActivityPts(s);
+    const chestReady = R.DAILY_CHESTS.filter(c => !s.daily.chestsClaimed.includes(c.pts) && pts >= c.pts).length;
+    const tower = (s.tower.bestFloor || 0) >= 1 && s.tower.sweepDate !== getTodayKey();
+    const ach = R.ACHIEVEMENTS.filter(a => !s.achievementsClaimed.includes(a.id) && a.check(s)).length;
+    return { signin, daily: taskReady + chestReady, tower, ach };
+  }
+
   function loadFromSlot(slotId) {
     try {
       const raw = localStorage.getItem(getSlotKey(slotId));
@@ -2096,6 +2356,11 @@ window.DOUPO_ENGINE = (() => {
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.data || !parsed.data.bots) return { ok: false, msg: '存檔格式損毀。' };
       state = migrateState(parsed.data);
+      if (slotId === AUTO_SLOT && !state.pendingOfflineReward) {
+        const off = computeOfflineReward(state);
+        if (off) state.pendingOfflineReward = off;
+      }
+      state.lastOnlineAt = Date.now();
       notify();
       return { ok: true, msg: `已讀取【${parsed.meta.playerName}｜${parsed.meta.realmText}】！` };
     } catch (e) {
@@ -2227,6 +2492,19 @@ window.DOUPO_ENGINE = (() => {
     triggerWorldNpcNewsNow,
     visitWorldNpc,
     giftWorldNpc,
-    resolveWorldNpcSpar
+    resolveWorldNpcSpar,
+    autoBreakMinorStars,
+    bumpDailyTask,
+    getDailyActivityPts,
+    canClaimSignin,
+    claimSignin,
+    claimDailyTask,
+    claimDailyChest,
+    claimAchievement,
+    recordTowerWin,
+    sweepTower,
+    claimOfflineReward,
+    getRetentionBadges,
+    getTodayKey
   };
 })();

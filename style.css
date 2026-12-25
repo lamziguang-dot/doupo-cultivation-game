@@ -2021,3 +2021,56 @@ html, body {
   0%   { transform: scale(0.3); opacity: 1; }
   100% { transform: scale(6.5); opacity: 0; }
 }
+
+
+/* 修行中樞四聯紅點入口（簽到 / 懸賞 / 煉氣塔 / 成就） */
+.ret-hub-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+.ret-hub-btn {
+  position: relative;
+  border: 1px solid rgba(245, 196, 81, 0.36);
+  background: linear-gradient(180deg, #1b182d 0%, #101322 100%);
+  color: #fde68a;
+  border-radius: 10px;
+  padding: 6px 2px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  transition: border-color 0.14s, transform 0.12s;
+}
+.ret-hub-btn:hover {
+  border-color: #fef08a;
+  transform: translateY(-1px);
+}
+.ret-dot {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 1.5px solid #fef08a;
+}
+.ret-cnt {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  border: 1px solid #fef08a;
+}

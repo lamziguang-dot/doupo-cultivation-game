@@ -230,7 +230,7 @@
     if (pwrLine) pwrLine.textContent = `戰力 ${fmtNum(pwr)}`;
     const region = window.DOUPO_EXT_DATA ? window.DOUPO_EXT_DATA.getRegionByRealm(s.realm) : { name: '烏坦城・蕭家' };
     document.getElementById('hudSub').textContent =
-      `第${s.day}日 ${E.SHICHEN[s.shichenIdx]} ｜ ${tide.name} ｜ 📍${region.name}`;
+      `D${s.day} ${E.SHICHEN[s.shichenIdx]} ｜ ${tide.name} ｜ 📍${region.name}`;
 
     document.getElementById('resGold').textContent = fmtNum(s.gold);
     const xyEl = document.getElementById('resXianyu');
@@ -299,6 +299,8 @@
     const rate = E.getCultivateRate(s);
     const chance = E.getBreakthroughChance(s);
     const canBreak = s.qi >= s.qiNeed && s.realm < L.REALMS.length - 1;
+    const isMinorBreak = canBreak && s.star < r.maxStar;
+    const rBadges = E.getRetentionBadges ? E.getRetentionBadges(s) : { signin: false, daily: 0, tower: false, ach: 0 };
 
     let suddenHtml = '';
     if (s.activeSuddenEvent) {
@@ -350,9 +352,15 @@
 
         <div class="btn-grid-2">
           <button class="game-btn gold" data-act="cultivate">🔥 聚氣吸納 (+${fmtNum(rate)})</button>
-          <button class="game-btn ${canBreak ? 'purple' : ''}" data-act="breakthrough" ${canBreak ? '' : 'disabled'}>
-            ⚡ 渡劫突破 (${chance}%)
-          </button>
+          ${isMinorBreak
+            ? `<button class="game-btn purple" data-act="auto-break">⚡ 一鍵連破小星</button>`
+            : `<button class="game-btn ${canBreak ? 'purple' : ''}" data-act="breakthrough" ${canBreak ? '' : 'disabled'}>⚡ 渡劫突破 (${chance}%)</button>`}
+        </div>
+        <div class="ret-hub-strip">
+          <button class="ret-hub-btn" data-act="open-ret" data-rtab="signin">📅 簽到${rBadges.signin ? '<span class="ret-dot"></span>' : ''}</button>
+          <button class="ret-hub-btn" data-act="open-ret" data-rtab="daily">🎯 懸賞${rBadges.daily ? `<span class="ret-cnt">${rBadges.daily}</span>` : ''}</button>
+          <button class="ret-hub-btn" data-act="open-ret" data-rtab="tower">🗼 煉氣塔${rBadges.tower ? '<span class="ret-dot"></span>' : ''}</button>
+          <button class="ret-hub-btn" data-act="open-ret" data-rtab="ach">🏆 成就${rBadges.ach ? `<span class="ret-cnt">${rBadges.ach}</span>` : ''}</button>
         </div>
         <div class="btn-grid-3" style="margin-top:6px;">
           <button class="game-btn" style="padding:7px 4px;font-size:11.5px;" data-act="open-wardrobe">👗 換裝(100)</button>
@@ -1651,6 +1659,13 @@
       if (window.DOUPO_MODALS) window.DOUPO_MODALS.openShopModal('topup');
     } else if (act === 'open-gacha') {
       if (window.DOUPO_MODALS) window.DOUPO_MODALS.openShopModal('gacha');
+    } else if (act === 'auto-break') {
+      showToast(E.autoBreakMinorStars().msg);
+    } else if (act === 'open-ret') {
+      if (window.DOUPO_RETENTION_UI) {
+        window.DOUPO_RETENTION_UI.setToast(showToast);
+        window.DOUPO_RETENTION_UI.openHubModal(actEl.dataset.rtab || 'daily');
+      }
     } else if (act === 'open-main-theater') {
       const ch = L.MAIN_CHAPTERS[s.chapterIdx];
       const th = window.DOUPO_QUESTS && ch ? window.DOUPO_QUESTS.CHAPTER_THEATER[ch.id] : null;
@@ -1959,12 +1974,17 @@
     });
   }
 
+  if (window.DOUPO_RETENTION_UI) {
+    window.DOUPO_RETENTION_UI.setToast(showToast);
+  }
   E.subscribe(renderAll);
   E.boot();
 
-  // Trigger Witcher-3 style macro lore prologue on a brand-new game!
+  // Trigger Witcher-3 style macro lore prologue on a brand-new game, else check offline cultivation rewards!
   const initS = E.getState();
   if (initS && !initS.seenPrologue && window.DOUPO_MODALS) {
     window.DOUPO_MODALS.openChapterTransition('prologue', 0);
+  } else if (initS && initS.pendingOfflineReward && window.DOUPO_RETENTION_UI) {
+    window.DOUPO_RETENTION_UI.openOfflineModal();
   }
 })();
